@@ -16,6 +16,7 @@ local integrations = require("integrations")
 local RUNTIME_DIR  = "/tmp/unifi-lookout"
 local DATA_DIR     = "/etc/unifi-lookout/data"
 local PREV_NET_FILE = RUNTIME_DIR .. "/prev_net.json"
+local PREV_CPU_FILE = RUNTIME_DIR .. "/prev_cpu.json"
 local HISTORY_FILE  = DATA_DIR .. "/history.json"
 local TRAFFIC_FILE  = DATA_DIR .. "/traffic_history.json"
 local FLUSH_EVERY   = 60 -- ticks (5s * 60 = 5 minutes)
@@ -59,6 +60,24 @@ local function read_hw()
   return jsonc.parse(out) or {}
 end
 
+local function read_cpu_pct()
+  local line = read_file("/proc/stat"):match("^([^\r\n]+)")
+  if not line then return 0 end
+  local nums = {}
+  for n in line:gmatch("%d+") do table.insert(nums, tonumber(n) or 0) end
+  if #nums < 4 then return 0 end
+  local idle = (nums[4] or 0) + (nums[5] or 0)
+  local total = 0
+  for i = 1, math.min(8, #nums) do total = total + nums[i] end
+  local prev = read_json(PREV_CPU_FILE)
+  write_atomic(PREV_CPU_FILE, jsonc.stringify({ idle = idle, total = total }))
+  if not prev or not prev.total or total <= prev.total then return 0 end
+  local dt = total - prev.total
+  local di = idle - (prev.idle or 0)
+  local busy = math.max(0, dt - di)
+  return math.floor((busy / dt) * 100 + 0.5)
+end
+
 local function read_mem()
   local raw = read_file("/proc/meminfo")
   local total = tonumber(raw:match("MemTotal:%s+(%d+)")) or 1
@@ -66,6 +85,7 @@ local function read_mem()
   local used = math.max(0, total - avail)
   return {
     total_mb = math.floor(total / 1024),
+    avail_mb = math.floor(avail / 1024),
     used_mb = math.floor(used / 1024),
     pct = math.floor((used / total) * 100 + 0.5),
   }
@@ -336,6 +356,22 @@ local function read_clients(radios)
     end
   end
 
+  -- Also check ip neigh (catches offloaded / IPv6 / bridge clients in Linux 6.x)
+  local neigh = read_cmd("ip -4 neigh show")
+  for line in neigh:gmatch("[^\r\n]+") do
+    local ip = line:match("^(%d+%.%d+%.%d+%.%d+)")
+    local mac = line:match("lladdr%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
+    local state = line:match("(%u+)%s*$") or ""
+    if ip and mac and state ~= "FAILED" and state ~= "INCOMPLETE" then
+      local key = mac:lower()
+      local entry = clients_by_mac[key]
+      if entry then
+        entry.online = true
+        if entry.ip == "—" then entry.ip = ip end
+      end
+    end
+  end
+
   local list = {}
   for _, c in pairs(clients_by_mac) do table.insert(list, c) end
   return list
@@ -459,8 +495,10 @@ local function collect_once()
     wan_if = wan_if,
     ports = hw.ports or {},
     health = {
+      cpu_pct = read_cpu_pct(),
       ram_pct = mem.pct,
       ram_used_mb = mem.used_mb,
+      ram_avail_mb = mem.avail_mb,
       ram_total_mb = mem.total_mb,
       temp_c = read_temp(),
       conntrack_used = ct.used,

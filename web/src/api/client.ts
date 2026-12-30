@@ -118,7 +118,7 @@ export async function loadDashboard(profileId: JiduProfileId): Promise<{ mode: D
       platform?: { family?: string; chipset?: string; wireless_driver?: string; model?: string; release?: string; kernel?: string };
       wan_if?: string;
       ports?: { id: string; role: 'wan' | 'lan'; up: boolean; speed_mbps: number; duplex: string; rx_bytes?: number; tx_bytes?: number }[];
-      health?: { ram_pct?: number; ram_used_mb?: number; ram_avail_mb?: number; ram_total_mb?: number; swap_active?: boolean; swap_used_mb?: number; swap_total_mb?: number; temp_c?: number; conntrack_used?: number; conntrack_max?: number; uptime_sec?: number; load_avg?: [number, number, number] };
+      health?: { cpu_pct?: number; ram_pct?: number; ram_used_mb?: number; ram_avail_mb?: number; ram_total_mb?: number; swap_active?: boolean; swap_used_mb?: number; swap_total_mb?: number; temp_c?: number; conntrack_used?: number; conntrack_max?: number; uptime_sec?: number; load_avg?: [number, number, number] };
       throughput?: { down_mbps?: number; up_mbps?: number; wifi_mbps?: number };
     }>('status'),
     safeCall<{ clients?: Array<{ id: string; mac: string; ip: string; name: string; online: boolean; connection?: string; port_or_ssid?: string; signal_dbm?: number; phy_rate_mbps?: number; blocked?: boolean; vpn_route?: VpnRouteMode }> }>('clients'),
@@ -145,6 +145,7 @@ export async function loadDashboard(profileId: JiduProfileId): Promise<{ mode: D
 
   if (st?.health) {
     const h = st.health;
+    if (typeof h.cpu_pct === 'number') base.status.health.cpuPct = h.cpu_pct;
     if (typeof h.ram_pct === 'number') base.status.health.ramPct = h.ram_pct;
     if (typeof h.ram_used_mb === 'number') base.status.health.ramUsedMb = h.ram_used_mb;
     if (typeof h.ram_total_mb === 'number') base.status.health.ramTotalMb = h.ram_total_mb;

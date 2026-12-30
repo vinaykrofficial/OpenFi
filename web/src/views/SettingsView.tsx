@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import {
   Network,
   Shield,
@@ -26,7 +26,9 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { DashboardBundle, PackageItem, ThemeMode, VpnTunnel } from '../api/types';
-import { uciCommitAndApply, uciSet } from '../api/uci';
+import { uciCommitAndApply, uciGet, uciSet } from '../api/uci';
+import { detectMode } from '../api/client';
+import { ubusCall } from '../api/ubus';
 import { CrudModal, type FieldDef } from './luci/CrudModal';
 import { INITIAL_LUCI_STATE, type LuciState } from './luci/luciData';
 import { MountPointsPanel } from './luci/MountPointsPanel';
@@ -136,7 +138,61 @@ export function SettingsView({
   const [installedTheme, setInstalledTheme] = useState('/luci-static/openfi');
   const [toast, setToast] = useState<string | null>(null);
   const [diagTarget, setDiagTarget] = useState('1.1.1.1');
-  const [diagOut, setDiagOut] = useState('PING 1.1.1.1: 2 packets transmitted, 2 received, 0% packet loss, avg 4.9 ms');
+  const [diagOut, setDiagOut] = useState('Ready — enter a host/IP and click Ping, Traceroute, or Nslookup.');
+
+  // On live routers, strip mock VPN tunnels & mock package updates and load real VPN interfaces
+  useEffect(() => {
+    let active = true;
+    void detectMode().then((mode) => {
+      if (!active || mode !== 'live') return;
+      setPackages([]);
+      setVpns([]);
+      void uciGet('network').then((vals) => {
+        if (!active || !vals) return;
+        const realVpns: VpnTunnel[] = [];
+        for (const [sec, opt] of Object.entries(vals)) {
+          if (opt['.type'] !== 'interface') continue;
+          const proto = String(opt.proto || '').toLowerCase();
+          if (proto === 'wireguard' || sec.toLowerCase().includes('wg') || sec.toLowerCase().includes('tailscale')) {
+            const addr = Array.isArray(opt.addresses) ? opt.addresses.join(', ') : String(opt.ipaddr || '—');
+            realVpns.push({
+              id: sec,
+              name: sec,
+              type: sec.toLowerCase().includes('tailscale') ? 'tailscale' : 'wireguard',
+              endpoint: String(opt.endpoint_host || '—'),
+              ip: addr,
+              status: opt.disabled === '1' || opt.disabled === 1 ? 'disconnected' : 'connected',
+              rxMb: 0,
+              txMb: 0,
+              handshake: '—',
+              peers: 0,
+            });
+          }
+        }
+        setVpns(realVpns);
+      });
+    });
+    return () => { active = false; };
+  }, []);
+
+  const runDiagnostic = async (tool: 'Ping' | 'Traceroute' | 'Nslookup') => {
+    const target = diagTarget.trim();
+    if (!target) return;
+    const mode = await detectMode();
+    if (mode !== 'live') {
+      setDiagOut(`[${tool}] ${target} -> OK (preview mode, live uses /ubus file.exec)`);
+      return;
+    }
+    setDiagOut(`Running ${tool} on ${target}...`);
+    try {
+      const command = tool === 'Ping' ? '/bin/ping' : tool === 'Traceroute' ? '/usr/bin/traceroute' : '/usr/bin/nslookup';
+      const params = tool === 'Ping' ? ['-c', '3', target] : tool === 'Traceroute' ? ['-m', '10', target] : [target];
+      const res = await ubusCall<{ stdout?: string; stderr?: string; code?: number }>('file', 'exec', { command, params }, 15000);
+      setDiagOut((res.stdout || res.stderr || `Exit code ${res.code ?? 0}`).trim());
+    } catch {
+      setDiagOut(`[${tool}] Failed to execute on router (check rpcd file.exec permission).`);
+    }
+  };
   const [modal, setModal] = useState<{
     title: string;
     fields: FieldDef[];
@@ -827,7 +883,7 @@ export function SettingsView({
             <div className="flex flex-wrap gap-2">
               <input value={diagTarget} onChange={(e) => setDiagTarget(e.target.value)} className="flex-1 min-w-[180px] px-3 py-2 text-xs rounded-lg border outline-none" style={inputStyle} />
               {(['Ping', 'Traceroute', 'Nslookup'] as const).map((tool) => (
-                <button key={tool} onClick={() => setDiagOut(`[${tool}] ${diagTarget} -> OK (preview mode, live uses /ubus file.exec)`)} className="px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-[#006fff] hover:bg-[#005ee0]">
+                <button key={tool} onClick={() => void runDiagnostic(tool)} className="px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-[#006fff] hover:bg-[#005ee0]">
                   {tool}
                 </button>
               ))}
