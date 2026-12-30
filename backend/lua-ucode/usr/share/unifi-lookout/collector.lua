@@ -149,13 +149,22 @@ local function compute_traffic_sample(radios, ct_used)
   end
 
   local down_mbps, up_mbps, wifi_mbps = 0, 0, 0
+  local port_rates = {}
   if prev and prev.ts and prev.devs and now > prev.ts then
     local dt = math.max(1, now - prev.ts)
-    if cur[wan_if] and prev.devs[wan_if] then
-      local drx = math.max(0, cur[wan_if].rx - prev.devs[wan_if].rx)
-      local dtx = math.max(0, cur[wan_if].tx - prev.devs[wan_if].tx)
-      down_mbps = math.floor(((drx * 8) / (dt * 1e6)) * 10 + 0.5) / 10
-      up_mbps   = math.floor(((dtx * 8) / (dt * 1e6)) * 10 + 0.5) / 10
+    for iface, stats in pairs(cur) do
+      if prev.devs[iface] then
+        local drx = math.max(0, stats.rx - prev.devs[iface].rx)
+        local dtx = math.max(0, stats.tx - prev.devs[iface].tx)
+        port_rates[iface] = {
+          rx_mbps = math.floor(((drx * 8) / (dt * 1e6)) * 10 + 0.5) / 10,
+          tx_mbps = math.floor(((dtx * 8) / (dt * 1e6)) * 10 + 0.5) / 10,
+        }
+      end
+    end
+    if port_rates[wan_if] then
+      down_mbps = port_rates[wan_if].rx_mbps
+      up_mbps   = port_rates[wan_if].tx_mbps
     end
     local w_bytes = 0
     for _, r in ipairs(radios) do
@@ -175,7 +184,7 @@ local function compute_traffic_sample(radios, ct_used)
     upMbps = up_mbps,
     wifiMbps = wifi_mbps,
     conns = ct_used,
-  }, wan_if
+  }, wan_if, port_rates
 end
 
 local function append_ring(list, item, max_len)
@@ -372,6 +381,20 @@ local function read_clients(radios)
     end
   end
 
+  -- Map wired client MACs to exact physical LAN port via bridge fdb show
+  local fdb_out = read_cmd("bridge fdb show")
+  for line in fdb_out:gmatch("[^\r\n]+") do
+    local mac = line:match("^(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
+    local dev = line:match("%sdev%s+(%S+)")
+    if mac and dev and dev:match("^lan%d+$") and not line:find("permanent") and not line:find("self") then
+      local key = mac:lower()
+      local entry = clients_by_mac[key]
+      if entry and entry.connection == "Wired" then
+        entry.port_or_ssid = dev:upper():gsub("^LAN(%d+)$", "LAN %1")
+      end
+    end
+  end
+
   local list = {}
   for _, c in pairs(clients_by_mac) do table.insert(list, c) end
   return list
@@ -479,7 +502,18 @@ local function collect_once()
   local ct = read_conntrack_counts()
   local radios = read_radios(platform.wireless_driver)
   local clients = read_clients(radios)
-  local sample, wan_if = compute_traffic_sample(radios, ct.used)
+  local sample, wan_if, port_rates = compute_traffic_sample(radios, ct.used)
+  local ports = hw.ports or {}
+  for _, p in ipairs(ports) do
+    local r = port_rates[p.id] or (p.id == "wan" and port_rates[wan_if]) or nil
+    if r then
+      p.rx_mbps = r.rx_mbps
+      p.tx_mbps = r.tx_mbps
+    else
+      p.rx_mbps = 0
+      p.tx_mbps = 0
+    end
+  end
   local traffic = update_traffic_history(sample)
   local flows = read_connections()
   local logs = read_recent_logs()
@@ -493,7 +527,7 @@ local function collect_once()
     collector = "lua-ucode",
     platform = platform,
     wan_if = wan_if,
-    ports = hw.ports or {},
+    ports = ports,
     health = {
       cpu_pct = read_cpu_pct(),
       ram_pct = mem.pct,
@@ -516,7 +550,7 @@ local function collect_once()
   local topology = {
     ts = os.time(),
     gateway = platform,
-    ports = hw.ports or {},
+    ports = ports,
     radios = radios,
     clients = clients,
   }

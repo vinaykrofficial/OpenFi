@@ -110,6 +110,12 @@ export async function loadDashboard(profileId: JiduProfileId): Promise<{ mode: D
   base.adguard.running = false;
   base.adblockLean.installed = false;
   base.adblockLean.running = false;
+  base.datamap.countries = [];
+  base.datamap.placements = [];
+  base.datamap.operators = [];
+  base.datamap.domesticPct = 0;
+  base.datamap.internationalPct = 0;
+  base.datamap.totalGb = 0;
 
   // Pull all real router endpoints in parallel — any unpopulated endpoint keeps safe fallback
   const [st, cl, rad, tr, conns, lg, ag, abl] = await Promise.all([
@@ -117,7 +123,7 @@ export async function loadDashboard(profileId: JiduProfileId): Promise<{ mode: D
       collector?: string;
       platform?: { family?: string; chipset?: string; wireless_driver?: string; model?: string; release?: string; kernel?: string };
       wan_if?: string;
-      ports?: { id: string; role: 'wan' | 'lan'; up: boolean; speed_mbps: number; duplex: string; rx_bytes?: number; tx_bytes?: number }[];
+      ports?: { id: string; role: 'wan' | 'lan'; up: boolean; speed_mbps: number; duplex: string; rx_bytes?: number; tx_bytes?: number; rx_mbps?: number; tx_mbps?: number }[];
       health?: { cpu_pct?: number; ram_pct?: number; ram_used_mb?: number; ram_avail_mb?: number; ram_total_mb?: number; swap_active?: boolean; swap_used_mb?: number; swap_total_mb?: number; temp_c?: number; conntrack_used?: number; conntrack_max?: number; uptime_sec?: number; load_avg?: [number, number, number] };
       throughput?: { down_mbps?: number; up_mbps?: number; wifi_mbps?: number };
     }>('status'),
@@ -177,8 +183,8 @@ export async function loadDashboard(profileId: JiduProfileId): Promise<{ mode: D
       speedMbps: p.speed_mbps || 0,
       duplex: p.duplex === 'full' || p.duplex === 'half' ? p.duplex : 'unknown',
       vlan: p.role === 'wan' ? 'WAN' : 'LAN',
-      rxMbps: 0,
-      txMbps: 0,
+      rxMbps: typeof p.rx_mbps === 'number' ? p.rx_mbps : 0,
+      txMbps: typeof p.tx_mbps === 'number' ? p.tx_mbps : 0,
     }));
   }
 
