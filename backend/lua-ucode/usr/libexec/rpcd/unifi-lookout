@@ -1,0 +1,92 @@
+#!/bin/sh
+# rpcd exec plugin for ubus object: unifi-lookout
+# Exposes all 12 methods defined in ARCHITECTURE.md using the Lua/ucode collector.
+
+RUNTIME="/tmp/unifi-lookout"
+
+serve_or_collect() {
+	local file="$1"
+	if [ ! -f "$file" ]; then
+		/usr/bin/lua /usr/share/unifi-lookout/collector.lua --once >/dev/null 2>&1
+	fi
+	if [ -f "$file" ]; then
+		cat "$file"
+	else
+		echo '{"error":"state_unavailable"}'
+	fi
+}
+
+case "$1" in
+	list)
+		cat <<'EOF'
+{
+	"status": {},
+	"traffic": { "range": "str" },
+	"clients": {},
+	"client_action": { "mac": "str", "action": "str", "value": "str" },
+	"radios": {},
+	"topology": {},
+	"connections": {},
+	"datamap": { "range": "str" },
+	"insights": {},
+	"adguard": { "action": "str" },
+	"adblock_lean": { "action": "str" },
+	"logs": {}
+}
+EOF
+		;;
+	call)
+		case "$2" in
+			status)        serve_or_collect "$RUNTIME/state.json" ;;
+			traffic)       serve_or_collect "$RUNTIME/traffic.json" ;;
+			clients)       serve_or_collect "$RUNTIME/clients.json" ;;
+			radios)        serve_or_collect "$RUNTIME/radios.json" ;;
+			topology)      serve_or_collect "$RUNTIME/topology.json" ;;
+			connections)   serve_or_collect "$RUNTIME/connections.json" ;;
+			datamap)       serve_or_collect "$RUNTIME/datamap.json" ;;
+			insights)      serve_or_collect "$RUNTIME/insights.json" ;;
+			logs)          serve_or_collect "$RUNTIME/logs.json" ;;
+			client_action)
+				read -r input
+				/usr/bin/lua -e '
+					package.path = "/usr/share/unifi-lookout/?.lua;" .. package.path
+					local jsonc = require("luci.jsonc")
+					local actions = require("actions")
+					local req = jsonc.parse(arg[1] or "{}") or {}
+					local res
+					if req.action == "block" then res = actions.block(req.mac)
+					elseif req.action == "unblock" then res = actions.unblock(req.mac)
+					elseif req.action == "vpn_route" then res = actions.set_vpn_route(req.mac, req.value)
+					elseif req.action == "rename" then res = actions.rename(req.mac, req.value)
+					else res = { ok = false, error = "unsupported_action", action = req.action } end
+					print(jsonc.stringify(res))
+				' "$input"
+				;;
+			adguard)
+				read -r input
+				/usr/bin/lua -e '
+					package.path = "/usr/share/unifi-lookout/?.lua;" .. package.path
+					local jsonc = require("luci.jsonc")
+					local integ = require("integrations")
+					local req = jsonc.parse(arg[1] or "{}") or {}
+					local res = req.action and req.action ~= "" and integ.adguard_action(req.action) or integ.adguard_status()
+					print(jsonc.stringify(res))
+				' "$input"
+				;;
+			adblock_lean)
+				read -r input
+				/usr/bin/lua -e '
+					package.path = "/usr/share/unifi-lookout/?.lua;" .. package.path
+					local jsonc = require("luci.jsonc")
+					local integ = require("integrations")
+					local req = jsonc.parse(arg[1] or "{}") or {}
+					local res = req.action and req.action ~= "" and integ.adblock_lean_action(req.action) or integ.adblock_lean_status()
+					print(jsonc.stringify(res))
+				' "$input"
+				;;
+			*)
+				echo '{"error":"unknown_method","method":"'"$2"'"}'
+				;;
+		esac
+		;;
+esac

@@ -1,0 +1,15 @@
+# OpenWrt Snapshot / 25+ APKBUILD for unifi-lookout (Lua/ucode collector)
+pkgname=unifi-lookout
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="UniFi-style LuCI replacement uniting EasyWRT-Personal, LOOKOUT-JIDU & A-Z LuCI settings"
+arch="noarch"
+license="Apache-2.0"
+depends="ucode lua luci-lib-jsonc luci-lib-nixio rpcd uhttpd iw"
+
+package() {
+	mkdir -p "$pkgdir/etc" "$pkgdir/usr" "$pkgdir/www"
+	cp -a ../../backend/lua-ucode/etc/* "$pkgdir/etc/"
+	cp -a ../../backend/lua-ucode/usr/* "$pkgdir/usr/"
+	cp -a ../../backend/lua-ucode/www/* "$pkgdir/www/"
+}

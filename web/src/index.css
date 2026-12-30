@@ -1,0 +1,232 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Google Sans Local";
+  src: url("./fonts/GoogleSans-Latin.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Exact EasyWRT-Personal / Cortex design tokens (Light, Dark, AMOLED) */
+:root,
+[data-theme="light"] {
+  --u-ink: 33, 35, 39;
+  --bg-canvas: #ffffff;
+  --bg-rail: #f4f5f6;
+  --bg-panel: #f4f5f6;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f9fafa;
+  --bg-input: #f9fafa;
+  --bg-pill: #eeeff1;
+  --border: #dee0e3;
+  --border-subtle: rgba(33, 35, 39, 0.07);
+  --shadow-card: 0 0 1px rgba(33, 35, 39, 0.14), 0 1px 2px rgba(33, 35, 39, 0.04);
+  --text-primary: #212327;
+  --text-secondary: #50565e;
+  --text-muted: #808893;
+  --unifi-blue: #006eff;
+  --unifi-blue-hover: #0058cc;
+  --unifi-blue-soft: rgba(0, 110, 255, 0.1);
+  --unifi-green: #38cc65;
+  --unifi-green-soft: rgba(56, 204, 101, 0.14);
+  --unifi-amber: #f5a524;
+  --unifi-amber-soft: rgba(245, 165, 36, 0.16);
+  --unifi-red: #f0383b;
+  --unifi-red-soft: rgba(240, 56, 59, 0.12);
+  --unifi-purple: #a354e3;
+  --unifi-purple-soft: rgba(163, 84, 227, 0.12);
+  --unifi-cyan: #44c6fd;
+  --chart-down: #44c6fd;
+  --chart-up: #a354e3;
+  --logo-c: #005aff;
+  --dot-grid: rgba(33, 35, 39, 0.09);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --u-ink: 249, 250, 250;
+  --bg-canvas: #131416;
+  --bg-rail: #1c1e21;
+  --bg-panel: #1c1e21;
+  --bg-card: #1c1e21;
+  --bg-card-hover: #282b2f;
+  --bg-input: #131416;
+  --bg-pill: #282b2f;
+  --border: #34383d;
+  --border-subtle: rgba(249, 250, 250, 0.07);
+  --shadow-card: 0 0 1px rgba(255, 255, 255, 0.08);
+  --text-primary: #f9fafa;
+  --text-secondary: #dee0e3;
+  --text-muted: #b7bcc2;
+  --unifi-blue: #4797ff;
+  --unifi-blue-hover: #80b7ff;
+  --unifi-blue-soft: rgba(71, 151, 255, 0.16);
+  --unifi-green: #37be5f;
+  --unifi-green-soft: rgba(55, 190, 95, 0.16);
+  --unifi-amber: #e79913;
+  --unifi-amber-soft: rgba(231, 153, 19, 0.16);
+  --unifi-red: #ee6368;
+  --unifi-red-soft: rgba(238, 99, 104, 0.16);
+  --unifi-purple: #b47cde;
+  --unifi-purple-soft: rgba(180, 124, 222, 0.16);
+  --unifi-cyan: #63bde3;
+  --chart-down: #63bde3;
+  --chart-up: #b47cde;
+  --logo-c: #5c9bff;
+  --dot-grid: rgba(249, 250, 250, 0.08);
+  color-scheme: dark;
+}
+
+[data-theme="amoled"] {
+  --u-ink: 249, 250, 250;
+  --bg-canvas: #000000;
+  --bg-rail: #090a0b;
+  --bg-panel: #090a0b;
+  --bg-card: #0e0f11;
+  --bg-card-hover: #17191c;
+  --bg-input: #000000;
+  --bg-pill: #1a1c20;
+  --border: #26292e;
+  --border-subtle: rgba(249, 250, 250, 0.06);
+  --shadow-card: none;
+  --text-primary: #f9fafa;
+  --text-secondary: #dee0e3;
+  --text-muted: #99a0a8;
+  --unifi-blue: #4797ff;
+  --unifi-blue-hover: #80b7ff;
+  --unifi-blue-soft: rgba(71, 151, 255, 0.16);
+  --unifi-green: #37be5f;
+  --unifi-green-soft: rgba(55, 190, 95, 0.16);
+  --unifi-amber: #e79913;
+  --unifi-amber-soft: rgba(231, 153, 19, 0.16);
+  --unifi-red: #ee6368;
+  --unifi-red-soft: rgba(238, 99, 104, 0.16);
+  --unifi-purple: #b47cde;
+  --unifi-purple-soft: rgba(180, 124, 222, 0.16);
+  --unifi-cyan: #63bde3;
+  --chart-down: #63bde3;
+  --chart-up: #b47cde;
+  --logo-c: #5c9bff;
+  --dot-grid: rgba(249, 250, 250, 0.07);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: "Google Sans Flex", "Google Sans Local", "Google Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 21px;
+  text-rendering: geometricPrecision;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* EasyWRT .u-box card surface (8px crisp radius, hairline border) */
+.unifi-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow-card);
+}
+
+.unifi-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* Whisper-soft EasyWRT divider lines across all tables & lists (incl. first child in Tailwind v4 divide-y) */
+.divide-y > *,
+tbody > tr {
+  border-color: var(--border-subtle) !important;
+}
+thead tr {
+  border-color: var(--border) !important;
+}
+/* Override Tailwind v4 currentColor default on unstyled borders */
+.border-b,
+.border-t,
+.border-l,
+.border-r,
+.border {
+  border-color: var(--border-subtle);
+}
+
+/* Comfortable PC-monitor readability floor */
+@media (min-width: 1024px) {
+  .text-\[9px\] { font-size: 10.5px; line-height: 14px; }
+  .text-\[10px\] { font-size: 11.5px; line-height: 16px; }
+  .text-\[11px\] { font-size: 12.5px; line-height: 18px; }
+  .text-xs { font-size: 13.5px; line-height: 19px; }
+}
+
+.unifi-dot-canvas {
+  background-color: var(--bg-card);
+  background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+@keyframes pulse-led {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+.led-activity { animation: pulse-led 0.9s infinite ease-in-out; }
+.led-activity-fast { animation: pulse-led 0.35s infinite ease-in-out; }
+
+@keyframes flow-dash {
+  to { stroke-dashoffset: -24; }
+}
+.topo-flow { animation: flow-dash 1.2s linear infinite; }
+.topo-flow-fast { animation: flow-dash 0.55s linear infinite; }
+
+/* Smooth subtle tab/page switch animation (UniFi/EasyWRT feel) */
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.view-enter {
+  animation: view-enter 190ms cubic-bezier(0.2, 0.75, 0.3, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .view-enter {
+    animation: none;
+  }
+}

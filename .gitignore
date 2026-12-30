@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+web/node_modules/
+
+# Vite / build outputs (staged router bundle in backend/lua-ucode/www/ IS kept)
+web/dist/
+*.log
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Native build artifacts
+backend/native/rust/target/
+backend/native/go/bin/
