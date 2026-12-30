@@ -7,7 +7,8 @@ import { TopologyView } from './views/TopologyView';
 import { ClientsView } from './views/ClientsView';
 import { ConnectionsView, RadiosView } from './views/NetworkViews';
 import { DataMapPanel } from './views/DataMapPanel';
-import { AdGuardView, AdblockLeanView } from './views/ProtectionViews';
+import { AdGuardView } from './views/ProtectionViews';
+import { AdblockLeanNative } from './views/AdblockLeanNative';
 import { InsightsView, LogsView } from './views/InsightsViews';
 import { SettingsView } from './views/SettingsView';
 import { LoginView } from './views/LoginView';
@@ -140,7 +141,7 @@ export default function App() {
         {active === 'radios' && <RadiosView data={data} />}
         {active === 'connections' && <ConnectionsView data={data} redact={redact} />}
         {active === 'datamap' && <DataMapPanel datamap={data.datamap} clients={data.clients} />}
-        {active === 'adblock' && <AdblockLeanView initial={data.adblockLean} />}
+        {active === 'adblock' && <AdblockLeanNative initial={data.adblockLean} />}
         {active === 'adguard' && <AdGuardView initial={data.adguard} />}
         {active === 'insights' && <InsightsView data={data} />}
         {active === 'logs' && <LogsView logs={data.logs} />}

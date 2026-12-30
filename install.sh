@@ -11,7 +11,7 @@
 set -e
 
 REPO="vinaykrofficial/OpenFi"
-TAG="${OPENFI_TAG:-v0.2.2-beta}"
+TAG="${OPENFI_TAG:-v0.2.3-beta}"
 USE_RUST=0
 TRY_MODE=0
 TRY_SECS=300
