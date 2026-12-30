@@ -13,7 +13,7 @@
     <img src="https://img.shields.io/badge/Live_Demo-Launch-006eff?style=for-the-badge" alt="Launch Live Demo" />
   </a>
   <a href="https://github.com/vinaykrofficial/OpenFi/releases">
-    <img src="https://img.shields.io/badge/Releases-Alpha-12b886?style=for-the-badge" alt="Releases" />
+    <img src="https://img.shields.io/badge/Releases-Beta-12b886?style=for-the-badge" alt="Releases" />
   </a>
   <a href="https://github.com/vinaykrofficial/OpenFi/actions">
     <img src="https://img.shields.io/badge/CI-GitHub_Actions-212327?style=for-the-badge&logo=github" alt="CI" />

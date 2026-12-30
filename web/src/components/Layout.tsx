@@ -184,7 +184,7 @@ export function Layout({
               }}
             >
               <span className="w-1.5 h-1.5 rounded-full" style={{ background: mode === 'live' ? 'var(--unifi-green)' : 'var(--unifi-amber)' }} />
-              {mode === 'live' ? 'Live ubus' : 'Alpha · Mock'}
+              {mode === 'live' ? 'Live ubus' : 'Beta · Mock'}
             </span>
           </div>
 

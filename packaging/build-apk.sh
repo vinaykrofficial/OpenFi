@@ -36,7 +36,7 @@ apk="$work/build/src/apk"
 
 name="openfi"
 raw_ver="${VERSION:-0.1.1-r1}"
-ver="$(echo "$raw_ver" | sed 's/^v//; s/-alpha$/-r1/')"
+ver="$(echo "$raw_ver" | sed 's/^v//; s/-alpha$/-r1/; s/-beta$/-r1/')"
 file="$name-$ver.apk"
 
 mkdir -p "$work/files" dist

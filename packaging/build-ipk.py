@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 NAME = "openfi"
-RAW_VERSION = os.environ.get("VERSION", "0.1.1-r1").lstrip("v").replace("-alpha", "-r1")
+RAW_VERSION = os.environ.get("VERSION", "0.2.0-r1").lstrip("v").replace("-alpha", "-r1").replace("-beta", "-r1")
 VERSION = re.sub(r"[^0-9A-Za-z.+~-]", "", RAW_VERSION) or "0.1.1-r1"
 
 
