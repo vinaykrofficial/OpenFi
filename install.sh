@@ -9,7 +9,7 @@
 set -e
 
 REPO="vinaykrofficial/OpenFi"
-TAG="${OPENFI_TAG:-v0.1.0-alpha}"
+TAG="${OPENFI_TAG:-v0.1.1-alpha}"
 USE_RUST=0
 [ "${1:-}" = "--rust" ] && USE_RUST=1
 
@@ -78,5 +78,5 @@ rm -rf "$TMP_DIR"
 LAN_IP="$(uci -q get network.lan.ipaddr || echo '192.168.2.1')"
 echo ""
 echo "=== OpenFi Installed! ==="
-echo "Web UI: http://$LAN_IP/unifi-lookout/"
-echo "Uninstall: rm -rf /www/unifi-lookout /usr/share/unifi-lookout /etc/init.d/unifi-lookout /usr/libexec/rpcd/unifi-lookout /usr/sbin/openfi-collector && /etc/init.d/rpcd reload"
+echo "Web UI: http://$LAN_IP/openfi/"
+echo "Uninstall: rm -rf /www/openfi /www/unifi-lookout /usr/share/unifi-lookout /etc/init.d/unifi-lookout /usr/libexec/rpcd/unifi-lookout /usr/sbin/openfi-collector && /etc/init.d/rpcd reload"

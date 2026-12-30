@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $PSScriptRoot
 $WebDir = Join-Path $Root "web"
-$StageDir = Join-Path $Root "backend\lua-ucode\www\unifi-lookout"
+$StageDir = Join-Path $Root "backend\lua-ucode\www\openfi"
 
 Write-Host "[1/3] Building web SPA..." -ForegroundColor Cyan
 Push-Location $WebDir

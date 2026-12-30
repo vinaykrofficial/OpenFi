@@ -35,9 +35,9 @@ jobs:
 
       - name: Package universal Lua/ucode tarball
         run: |
-          mkdir -p dist backend/lua-ucode/www/unifi-lookout
-          rm -rf backend/lua-ucode/www/unifi-lookout/*
-          cp -a web/dist/* backend/lua-ucode/www/unifi-lookout/
+          mkdir -p dist backend/lua-ucode/www/openfi
+          rm -rf backend/lua-ucode/www/unifi-lookout backend/lua-ucode/www/openfi/*
+          cp -a web/dist/* backend/lua-ucode/www/openfi/
           tar -czf dist/openfi-lua-ucode-all.tar.gz -C backend/lua-ucode etc usr www
 
       - uses: actions/upload-artifact@v4

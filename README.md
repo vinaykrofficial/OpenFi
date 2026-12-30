@@ -113,7 +113,7 @@ Optional **`Rust` native collector** (`aarch64` JIDU 6101/6J01/6J11 & `x86_64`):
 wget -qO- https://raw.githubusercontent.com/vinaykrofficial/OpenFi/main/install.sh | sh -s -- --rust
 ```
 
-After install, open: **`http://<router-ip>/unifi-lookout/`**
+After install, open: **`http://<router-ip>/openfi/`**
 
 ---
 
