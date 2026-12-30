@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pencil, Trash2, Plus, RotateCw, Square, Wifi, Network, Radio } from 'lucide-react';
+import { Pencil, Trash2, Plus, RotateCw, Square, Wifi, WifiOff, Network, Radio, Plug, Lock } from 'lucide-react';
 import { uciCommitAndApply } from '../../api/uci';
 import { CrudModal } from './CrudModal';
 
@@ -43,6 +43,7 @@ function SaveBar({ cfg, onReset, onToast }: { cfg: string; onReset: () => void; 
 interface IfaceRow {
   id: string;
   name: string;
+  subtitle?: string;
   proto: string;
   device: string;
   uptime: string;
@@ -57,11 +58,104 @@ interface IfaceRow {
 }
 
 const INIT_IFACES: IfaceRow[] = [
-  { id: 'if1', name: 'wan', proto: 'PPPoE', device: 'pppoe-wan', uptime: '12d 7h 18m', mac: 'A8:42:A1:10:01:00', rx: '412.8 GiB (312M pkt)', tx: '98.4 GiB (141M pkt)', ipv4: '103.82.144.218/32', gateway: '103.82.144.1', dns: '127.0.0.1', mtu: '1492', up: true },
-  { id: 'if2', name: 'lan', proto: 'Static address', device: 'br-lan', uptime: '12d 7h 19m', mac: 'A8:42:A1:10:01:01', rx: '102.1 GiB (98M pkt)', tx: '408.2 GiB (305M pkt)', ipv4: '192.168.2.1/24', gateway: '—', dns: '127.0.0.1', mtu: '1500', up: true },
-  { id: 'if3', name: 'iot', proto: 'Static address', device: 'br-lan.20', uptime: '12d 7h 19m', mac: 'A8:42:A1:10:01:02', rx: '14.6 GiB (18M pkt)', tx: '6.2 GiB (9M pkt)', ipv4: '192.168.20.1/24', gateway: '—', dns: '192.168.20.1', mtu: '1500', up: true },
-  { id: 'if4', name: 'wg0', proto: 'WireGuard VPN', device: 'wg0', uptime: '5d 2h 44m', mac: '—', rx: '4.8 GiB (3.2M pkt)', tx: '1.3 GiB (1.4M pkt)', ipv4: '10.8.0.2/24', gateway: '—', dns: '1.1.1.1', mtu: '1420', up: true },
+  { id: 'if-lan', name: 'lan', proto: 'Static address', device: 'br-lan', uptime: '12d 7h 19m', mac: 'A8:42:A1:10:01:01', rx: '102.1 GiB (98M pkt)', tx: '408.2 GiB (305M pkt)', ipv4: '192.168.2.1/24', gateway: '—', dns: '127.0.0.1', mtu: '1500', up: true },
+  { id: 'if-ts', name: 'tailscale', proto: 'Unmanaged', device: 'tailscale0', uptime: '8d 14h 02m', mac: '—', rx: '1.2 GiB (840K pkt)', tx: '920 MiB (610K pkt)', ipv4: '100.94.22.18/32', gateway: '—', dns: '100.100.100.100', mtu: '1280', up: true },
+  { id: 'if-vpn-lan', name: 'VPN_LAN', proto: 'Static address', device: 'phy1-ap1', uptime: '—', mac: 'A8:42:A1:10:01:05', rx: '0 B (0 pkt)', tx: '0 B (0 pkt)', ipv4: '192.168.30.1/24', gateway: '—', dns: '10.8.0.1', mtu: '1500', up: false },
+  { id: 'if-wan', name: 'wan', proto: 'PPPoE', device: 'pppoe-wan', uptime: '12d 7h 18m', mac: 'A8:42:A1:10:01:00', rx: '412.8 GiB (312M pkt)', tx: '98.4 GiB (141M pkt)', ipv4: '103.82.144.218/32', gateway: '103.82.144.1', dns: '127.0.0.1', mtu: '1492', up: true },
+  { id: 'if-wan2', name: 'wan2', proto: 'DHCP client', device: 'lan1', uptime: '3d 4h 11m', mac: 'A8:42:A1:10:01:03', rx: '18.4 GiB (14M pkt)', tx: '4.1 GiB (5.2M pkt)', ipv4: '192.168.1.44/24', gateway: '192.168.1.1', dns: '1.1.1.1', mtu: '1500', up: true },
+  { id: 'if-wan6', name: 'wan6', proto: 'DHCPv6 client', device: 'wan', uptime: '12d 7h 18m', mac: 'A8:42:A1:10:01:00', rx: '64.2 GiB (48M pkt)', tx: '12.8 GiB (11M pkt)', ipv4: '2406:7400:.../64', gateway: 'fe80::1', dns: '2606:4700:4700::1111', mtu: '1500', up: true },
+  { id: 'if-wan26', name: 'wan26', proto: 'DHCPv6 client', device: 'lan1', uptime: '3d 4h 11m', mac: 'A8:42:A1:10:01:03', rx: '2.1 GiB (1.8M pkt)', tx: '640 MiB (520K pkt)', ipv4: '—', gateway: '—', dns: '—', mtu: '1500', up: true },
+  { id: 'if-wg', name: 'WG_VPN', subtitle: 'JP-FREE-24-JP-FREE-24.conf', proto: 'WireGuard VPN', device: 'WG_VPN', uptime: '5d 2h 44m', mac: '—', rx: '4.8 GiB (3.2M pkt)', tx: '1.3 GiB (1.4M pkt)', ipv4: '10.8.0.2/24', gateway: '—', dns: '1.1.1.1', mtu: '1420', up: true },
 ];
+
+function Rj45MiniIcon({ size = 16, active = true }: { size?: number; active?: boolean }) {
+  const stroke = active ? 'var(--text-secondary)' : 'var(--text-muted)';
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+      <path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-3l-1.5 2h-5L8 17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
+      <path d="M8 8v3M12 8v3M16 8v3" />
+    </svg>
+  );
+}
+
+function getZoneColors(r: IfaceRow): { bg: string; fg: string } {
+  const n = r.name.toLowerCase();
+  const p = r.proto.toLowerCase();
+  if (n === 'lan') return { bg: '#86efac', fg: '#14532d' };
+  if (n.startsWith('wan')) return { bg: '#fca5a5', fg: '#7f1d1d' };
+  if (n.includes('tailscale')) return { bg: '#93c5fd', fg: '#1e3a8a' };
+  if (p.includes('wireguard') || n.startsWith('wg')) return { bg: '#d8b4fe', fg: '#581c87' };
+  if (n.includes('vpn') || n.includes('iot') || n.includes('guest')) return { bg: '#a5b4fc', fg: '#312e81' };
+  return { bg: 'var(--unifi-blue-soft)', fg: 'var(--unifi-blue)' };
+}
+
+function InterfaceAdaptiveBadge({ r }: { r: IfaceRow }) {
+  const zone = getZoneColors(r);
+  const dev = r.device.toLowerCase();
+  const proto = r.proto.toLowerCase();
+  const isBridge = dev.startsWith('br-');
+  const isPppoe = proto.includes('pppoe') || dev.startsWith('pppoe-');
+  const isWg = proto.includes('wireguard') || r.name.toLowerCase().startsWith('wg');
+  const isWifi = dev.includes('phy') || dev.includes('wlan') || dev.includes('ap');
+
+  const renderDeviceIcons = () => {
+    if (isBridge) {
+      return (
+        <div className="flex items-center justify-center gap-0.5 text-[var(--text-muted)]">
+          <Network size={14} strokeWidth={1.7} />
+          <span className="text-[11px] font-medium opacity-75">(</span>
+          <Rj45MiniIcon size={14} active={r.up} />
+          <Rj45MiniIcon size={14} active={r.up} />
+          <Rj45MiniIcon size={14} active={r.up} />
+          <Wifi size={13} strokeWidth={1.9} style={{ color: r.up ? 'var(--text-secondary)' : 'var(--text-muted)' }} />
+          <span className="text-[11px] font-medium opacity-75">)</span>
+        </div>
+      );
+    }
+    if (isPppoe) {
+      return (
+        <div className="flex items-center justify-center gap-0.5 text-[var(--text-muted)]">
+          <Plug size={13} strokeWidth={1.8} />
+          <span className="text-[11px] font-medium opacity-75">(</span>
+          <Rj45MiniIcon size={15} active={r.up} />
+          <span className="text-[11px] font-medium opacity-75">)</span>
+        </div>
+      );
+    }
+    if (isWg) {
+      return <Lock size={15} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} />;
+    }
+    if (isWifi) {
+      return r.up
+        ? <Wifi size={15} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} />
+        : <WifiOff size={15} strokeWidth={1.8} style={{ color: 'var(--text-muted)', opacity: 0.7 }} />;
+    }
+    return <Rj45MiniIcon size={17} active={r.up} />;
+  };
+
+  return (
+    <div
+      className="w-[116px] shrink-0 rounded-[7px] border overflow-hidden shadow-xs"
+      style={{ background: 'var(--bg-card)', borderColor: 'var(--border)' }}
+    >
+      <div
+        className="px-2 py-1 text-center leading-tight"
+        style={{ background: zone.bg, color: zone.fg }}
+      >
+        <div className="text-[11.5px] font-bold truncate">{r.name}</div>
+        {r.subtitle && (
+          <div className="text-[8.5px] font-medium opacity-85 truncate mt-0.5">{r.subtitle}</div>
+        )}
+      </div>
+      <div className="px-1.5 py-1.5 flex flex-col items-center justify-center gap-1 min-h-[42px]">
+        {renderDeviceIcons()}
+        <span className="text-[10.5px] font-medium font-mono leading-none truncate max-w-full" style={{ color: 'var(--text-secondary)' }}>
+          {r.device}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 export function InterfacesPanel({ onToast }: { onToast: (msg: string) => void }) {
   const [rows, setRows] = useState<IfaceRow[]>(INIT_IFACES);
@@ -83,15 +177,13 @@ export function InterfacesPanel({ onToast }: { onToast: (msg: string) => void })
         {rows.map((r) => (
           <div key={r.id} className="rounded-[8px] border p-4 grid grid-cols-1 xl:grid-cols-12 gap-3 items-center" style={{ background: 'var(--bg-input)', borderColor: 'var(--border)' }}>
             <div className="xl:col-span-3 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-[8px] flex items-center justify-center shrink-0" style={{ background: r.up ? 'var(--unifi-blue-soft)' : 'var(--bg-pill)', color: r.up ? 'var(--unifi-blue)' : 'var(--text-muted)' }}>
-                <Network size={17} />
-              </div>
+              <InterfaceAdaptiveBadge r={r} />
               <div className="min-w-0">
-                <div className="text-sm font-semibold uppercase flex items-center gap-1.5">
-                  <span className={`w-2 h-2 rounded-full ${r.up ? 'bg-emerald-500' : 'bg-zinc-500'}`} />
-                  {r.name}
+                <div className="text-[11px] font-medium flex items-center gap-1.5" style={{ color: r.up ? 'var(--unifi-green)' : 'var(--text-muted)' }}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${r.up ? 'bg-emerald-500' : 'bg-zinc-400'}`} />
+                  {r.up ? 'Active' : 'Down'}
                 </div>
-                <div className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>{r.device} · MTU {r.mtu}</div>
+                <div className="text-[11px] font-mono mt-0.5" style={{ color: 'var(--text-muted)' }}>MTU {r.mtu}</div>
               </div>
             </div>
 
