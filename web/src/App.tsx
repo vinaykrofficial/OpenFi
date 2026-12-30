@@ -32,15 +32,22 @@ export default function App() {
 
   useEffect(() => {
     let alive = true;
-    loadDashboard(profileId).then((res) => {
-      if (!alive) return;
-      setMode(res.mode);
-      setData(res.data);
-    });
+    const refresh = () => {
+      loadDashboard(profileId).then((res) => {
+        if (!alive) return;
+        setMode(res.mode);
+        setData(res.data);
+      });
+    };
+    refresh();
+    const id = setInterval(() => {
+      if (mode === 'live') refresh();
+    }, 5000);
     return () => {
       alive = false;
+      clearInterval(id);
     };
-  }, [profileId]);
+  }, [profileId, mode]);
 
   const handleToggleBlock = (clientId: string) => {
     setData((prev) => {
