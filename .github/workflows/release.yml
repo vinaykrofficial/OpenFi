@@ -40,10 +40,27 @@ jobs:
           cp -a web/dist/* backend/lua-ucode/www/openfi/
           tar -czf dist/openfi-lua-ucode-all.tar.gz -C backend/lua-ucode etc usr www
 
+      - name: Build OpenWrt .ipk (opkg)
+        env:
+          VERSION: ${{ github.event.inputs.tag || github.ref_name }}
+        run: python3 packaging/build-ipk.py
+
+      - name: Build OpenWrt .apk (apk-tools v3)
+        env:
+          VERSION: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev zlib1g-dev pkg-config
+          chmod +x packaging/build-apk.sh packaging/scripts/*.sh
+          sh packaging/build-apk.sh
+
       - uses: actions/upload-artifact@v4
         with:
-          name: lua-bundle
-          path: dist/openfi-lua-ucode-all.tar.gz
+          name: lua-and-packages
+          path: |
+            dist/openfi-lua-ucode-all.tar.gz
+            dist/*.ipk
+            dist/*.apk
 
   build-rust:
     name: Build Rust Collector (${{ matrix.target }})
@@ -107,6 +124,8 @@ jobs:
           prerelease: true
           files: |
             dist/openfi-lua-ucode-all.tar.gz
+            dist/*.ipk
+            dist/*.apk
             dist/openfi-collector-aarch64-musl
             dist/openfi-collector-x86_64-musl
             dist/SHA256SUMS.txt
