@@ -47,7 +47,8 @@ EOF
 			insights)      serve_or_collect "$RUNTIME/insights.json" ;;
 			logs)          serve_or_collect "$RUNTIME/logs.json" ;;
 			client_action)
-				read -r input
+				input=""
+				read -r input || true
 				/usr/bin/lua -e '
 					package.path = "/usr/share/unifi-lookout/?.lua;" .. package.path
 					local jsonc = require("luci.jsonc")
@@ -60,29 +61,39 @@ EOF
 					elseif req.action == "rename" then res = actions.rename(req.mac, req.value)
 					else res = { ok = false, error = "unsupported_action", action = req.action } end
 					print(jsonc.stringify(res))
-				' "$input"
+				' "${input:-{}}"
 				;;
 			adguard)
-				read -r input
-				/usr/bin/lua -e '
-					package.path = "/usr/share/unifi-lookout/?.lua;" .. package.path
-					local jsonc = require("luci.jsonc")
-					local integ = require("integrations")
-					local req = jsonc.parse(arg[1] or "{}") or {}
-					local res = req.action and req.action ~= "" and integ.adguard_action(req.action) or integ.adguard_status()
-					print(jsonc.stringify(res))
-				' "$input"
+				input=""
+				read -r input || true
+				if echo "$input" | grep -q '"action"'; then
+					/usr/bin/lua -e '
+						package.path = "/usr/share/unifi-lookout/?.lua;" .. package.path
+						local jsonc = require("luci.jsonc")
+						local integ = require("integrations")
+						local req = jsonc.parse(arg[1] or "{}") or {}
+						local res = req.action and req.action ~= "" and integ.adguard_action(req.action) or integ.adguard_status()
+						print(jsonc.stringify(res))
+					' "$input"
+				else
+					serve_or_collect "$RUNTIME/adguard.json"
+				fi
 				;;
 			adblock_lean)
-				read -r input
-				/usr/bin/lua -e '
-					package.path = "/usr/share/unifi-lookout/?.lua;" .. package.path
-					local jsonc = require("luci.jsonc")
-					local integ = require("integrations")
-					local req = jsonc.parse(arg[1] or "{}") or {}
-					local res = req.action and req.action ~= "" and integ.adblock_lean_action(req.action) or integ.adblock_lean_status()
-					print(jsonc.stringify(res))
-				' "$input"
+				input=""
+				read -r input || true
+				if echo "$input" | grep -q '"action"'; then
+					/usr/bin/lua -e '
+						package.path = "/usr/share/unifi-lookout/?.lua;" .. package.path
+						local jsonc = require("luci.jsonc")
+						local integ = require("integrations")
+						local req = jsonc.parse(arg[1] or "{}") or {}
+						local res = req.action and req.action ~= "" and integ.adblock_lean_action(req.action) or integ.adblock_lean_status()
+						print(jsonc.stringify(res))
+					' "$input"
+				else
+					serve_or_collect "$RUNTIME/adblock_lean.json"
+				fi
 				;;
 			*)
 				echo '{"error":"unknown_method","method":"'"$2"'"}'
