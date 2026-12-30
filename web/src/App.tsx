@@ -5,7 +5,8 @@ import { Layout, type NavId } from './components/Layout';
 import { DashboardView } from './views/DashboardView';
 import { TopologyView } from './views/TopologyView';
 import { ClientsView } from './views/ClientsView';
-import { ConnectionsView, DataMapView, RadiosView } from './views/NetworkViews';
+import { ConnectionsView, RadiosView } from './views/NetworkViews';
+import { DataMapPanel } from './views/DataMapPanel';
 import { AdGuardView, AdblockLeanView } from './views/ProtectionViews';
 import { InsightsView, LogsView } from './views/InsightsViews';
 import { SettingsView } from './views/SettingsView';
@@ -125,7 +126,7 @@ export default function App() {
         )}
         {active === 'radios' && <RadiosView data={data} />}
         {active === 'connections' && <ConnectionsView data={data} redact={redact} />}
-        {active === 'datamap' && <DataMapView data={data} />}
+        {active === 'datamap' && <DataMapPanel datamap={data.datamap} clients={data.clients} />}
         {active === 'adblock' && <AdblockLeanView initial={data.adblockLean} />}
         {active === 'adguard' && <AdGuardView initial={data.adguard} />}
         {active === 'insights' && <InsightsView data={data} />}
