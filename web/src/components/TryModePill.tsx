@@ -56,7 +56,7 @@ export function TryModePill() {
     try {
       await ubusCall('file', 'exec', {
         command: '/bin/sh',
-        params: ['-c', '/etc/init.d/unifi-lookout stop; rm -rf /www/openfi /usr/share/unifi-lookout /etc/init.d/unifi-lookout /usr/libexec/rpcd/unifi-lookout /tmp/openfi-try-watchdog.sh; /etc/init.d/rpcd reload'],
+        params: ['-c', '/etc/init.d/unifi-lookout stop; /etc/init.d/unifi-lookout disable; rm -rf /www/openfi /usr/share/unifi-lookout /etc/init.d/unifi-lookout /etc/config/unifi-lookout /usr/libexec/rpcd/unifi-lookout /usr/sbin/openfi-collector /tmp/unifi-lookout /tmp/openfi-try-watchdog.sh; /etc/init.d/rpcd reload'],
       });
     } catch {
       // preview mode

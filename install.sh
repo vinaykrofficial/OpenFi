@@ -86,15 +86,24 @@ if [ "$TRY_MODE" -eq 1 ]; then
   echo "{\"try\":true,\"expiresAt\":$EXPIRES,\"durationSec\":$TRY_SECS}" > /www/openfi/try.json
   cat > /tmp/openfi-try-watchdog.sh <<'EOF'
 #!/bin/sh
+trap '' HUP
 sleep 300
-[ -f /tmp/openfi-keep ] && { rm -f /tmp/openfi-keep /www/openfi/try.json /tmp/openfi-try-watchdog.sh; exit 0; }
+if [ -f /tmp/openfi-keep ]; then
+  /etc/init.d/unifi-lookout enable 2>/dev/null || true
+  rm -f /tmp/openfi-keep /www/openfi/try.json /tmp/openfi-try-watchdog.sh
+  exit 0
+fi
 /etc/init.d/unifi-lookout stop 2>/dev/null || true
 /etc/init.d/unifi-lookout disable 2>/dev/null || true
-rm -rf /www/openfi /usr/share/unifi-lookout /etc/init.d/unifi-lookout /usr/libexec/rpcd/unifi-lookout /usr/sbin/openfi-collector /tmp/unifi-lookout /tmp/openfi-try-watchdog.sh
+rm -rf /www/openfi /usr/share/unifi-lookout /etc/init.d/unifi-lookout /etc/config/unifi-lookout /usr/libexec/rpcd/unifi-lookout /usr/sbin/openfi-collector /tmp/unifi-lookout /tmp/openfi-try-watchdog.sh
 /etc/init.d/rpcd reload 2>/dev/null || true
 EOF
   chmod +x /tmp/openfi-try-watchdog.sh
-  (/tmp/openfi-try-watchdog.sh >/dev/null 2>&1 &)
+  if command -v nohup >/dev/null 2>&1; then
+    nohup /tmp/openfi-try-watchdog.sh </dev/null >/dev/null 2>&1 &
+  else
+    /tmp/openfi-try-watchdog.sh </dev/null >/dev/null 2>&1 &
+  fi
   echo ""
   echo "=== OpenFi TRY MODE Active (Auto-removes in 5 min!) ==="
   echo "Keep permanently: touch /tmp/openfi-keep"
