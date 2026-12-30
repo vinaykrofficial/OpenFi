@@ -1,136 +1,245 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { DataMapSnapshot } from '../api/types';
+import { ND_WORLD } from './worldData';
 
-/** Lightweight interactive 3D dotted globe ("Where Your Data Goes") inspired by EasyWRT + LOOKOUT-JIDU. */
+const RAD = Math.PI / 180;
+
+function slerp(a: [number, number], b: [number, number], t: number): [number, number, number] {
+  const vec = (q: [number, number]) => [
+    Math.cos(q[1] * RAD) * Math.cos(q[0] * RAD),
+    Math.cos(q[1] * RAD) * Math.sin(q[0] * RAD),
+    Math.sin(q[1] * RAD),
+  ];
+  const A = vec(a);
+  const B = vec(b);
+  const dot = Math.max(-1, Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2]));
+  const d = Math.acos(dot);
+  const s = Math.sin(d) || 1;
+  const k1 = Math.sin((1 - t) * d) / s;
+  const k2 = Math.sin(t * d) / s;
+  const P = [k1 * A[0] + k2 * B[0], k1 * A[1] + k2 * B[1], k1 * A[2] + k2 * B[2]];
+  return [Math.atan2(P[1], P[0]) / RAD, Math.asin(Math.max(-1, Math.min(1, P[2]))) / RAD, d];
+}
+
+/** Native HiDPI Canvas 3D dotted globe using Natural Earth 110m (public domain). */
 export function GlobeMap({
   data,
-  size = 280,
+  size = 340,
   compact = false,
+  targetCoords,
 }: {
   data: DataMapSnapshot;
   size?: number;
   compact?: boolean;
+  targetCoords?: [number, number] | null; // [lon, lat]
 }) {
-  const [rotLon, setRotLon] = useState(data.homeLon - 8);
-  const [rotLat, setRotLat] = useState(18);
-  const [dragging, setDragging] = useState(false);
-  const [lastPos, setLastPos] = useState<{ x: number; y: number } | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [rot, setRot] = useState({ lam: data.homeLon, phi: 18 });
+  const dragRef = useRef<{ active: boolean; x: number; y: number }>({ active: false, x: 0, y: 0 });
 
-  const dots = useMemo(() => {
-    const out: { lat: number; lon: number }[] = [];
-    for (let lat = -60; lat <= 72; lat += 8) {
-      const step = Math.max(8, Math.round(9 / Math.max(0.35, Math.cos((lat * Math.PI) / 180))));
-      for (let lon = -180; lon < 180; lon += step) {
-        // Stylized continental landmass mask for ultra-lightweight zero-asset globe
-        const inNA = lat > 14 && lat < 70 && lon > -140 && lon < -58;
-        const inSA = lat > -54 && lat < 12 && lon > -82 && lon < -36;
-        const inEU = lat > 36 && lat < 68 && lon > -10 && lon < 42;
-        const inAF = lat > -34 && lat < 34 && lon > -16 && lon < 50;
-        const inAS = lat > 6 && lat < 68 && lon > 42 && lon < 146;
-        const inAU = lat > -38 && lat < -12 && lon > 112 && lon < 152;
-        if (inNA || inSA || inEU || inAF || inAS || inAU) {
-          out.push({ lat, lon });
+  // Precompute evenly spaced land dots once from Natural Earth 110m bitmap
+  const landDots = useMemo(() => {
+    const out: [number, number, number][] = [];
+    ND_WORLD.rows.forEach((row, ri) => {
+      const lat = ND_WORLD.lat0 - ri * ND_WORLD.step;
+      const bits = [...row].map((h) => parseInt(h, 16).toString(2).padStart(4, '0')).join('');
+      const dl = ND_WORLD.step / Math.max(0.2, Math.cos(lat * RAD));
+      const sp = Math.sin(lat * RAD);
+      const cp = Math.cos(lat * RAD);
+      for (let lon = -180 + dl / 2; lon < 180; lon += dl) {
+        const i = Math.floor((lon + 180) / ND_WORLD.step);
+        if (bits[i] === '1') {
+          out.push([lon * RAD, sp, cp]);
         }
       }
-    }
+    });
     return out;
   }, []);
 
-  const cx = size / 2;
-  const cy = size / 2;
-  const r = size * 0.44;
+  // Smoothly turn to selected country
+  useEffect(() => {
+    if (!targetCoords) return;
+    const [tLon, tLat] = targetCoords;
+    const l0 = rot.lam;
+    const p0 = rot.phi;
+    const dl = ((tLon - l0 + 540) % 360) - 180;
+    const dp = Math.max(-35, Math.min(45, tLat * 0.7)) - p0;
+    const start = performance.now();
+    let raf = 0;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - start) / 650);
+      const ease = 1 - Math.pow(1 - k, 3);
+      setRot({ lam: l0 + dl * ease, phi: p0 + dp * ease });
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetCoords?.[0], targetCoords?.[1]]);
 
-  const project = (lat: number, lon: number) => {
-    const phi = (lat * Math.PI) / 180;
-    const lam = ((lon - rotLon) * Math.PI) / 180;
-    const phi0 = (rotLat * Math.PI) / 180;
-    const cosC = Math.sin(phi0) * Math.sin(phi) + Math.cos(phi0) * Math.cos(phi) * Math.cos(lam);
-    const x = cx + r * Math.cos(phi) * Math.sin(lam);
-    const y = cy - r * (Math.cos(phi0) * Math.sin(phi) - Math.sin(phi0) * Math.cos(phi) * Math.cos(lam));
-    return { x, y, visible: cosC > 0 };
-  };
+  // Draw HiDPI globe
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv) return;
+    const draw = () => {
+      const dpr = window.devicePixelRatio || 1;
+      cv.width = size * dpr;
+      cv.height = size * dpr;
+      const ctx = cv.getContext('2d');
+      if (!ctx) return;
 
-  const home = project(data.homeLat, data.homeLon);
+      const styles = getComputedStyle(document.documentElement);
+      const theme = document.documentElement.getAttribute('data-theme') || 'light';
+      const isLight = theme === 'light';
+      const sea1 = isLight ? '#eef3f9' : theme === 'amoled' ? '#090c12' : '#1b2029';
+      const sea2 = isLight ? '#dde6f2' : theme === 'amoled' ? '#04060a' : '#13161b';
+      const landColor = isLight ? '#64748b' : '#8da2be';
+      const borderColor = styles.getPropertyValue('--border').trim() || '#34383d';
+      const blue = styles.getPropertyValue('--unifi-blue').trim() || '#006eff';
+      const green = styles.getPropertyValue('--unifi-green').trim() || '#38cc65';
+      const textPrimary = styles.getPropertyValue('--text-primary').trim() || '#212327';
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, size, size);
+
+      const cx = size / 2;
+      const cy = size / 2;
+      const R = size * 0.44;
+
+      // Ocean sphere gradient
+      const grad = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.1, cx, cy, R);
+      grad.addColorStop(0, sea1);
+      grad.addColorStop(1, sea2);
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      const l0 = rot.lam * RAD;
+      const f0 = rot.phi * RAD;
+      const sf = Math.sin(f0);
+      const cf = Math.cos(f0);
+      const dotBase = Math.max(0.95, R * ND_WORLD.step * RAD * 0.27);
+
+      // Resampled Natural Earth 110m land dots
+      ctx.fillStyle = landColor;
+      for (let i = 0; i < landDots.length; i++) {
+        const [lon, sp, cp] = landDots[i];
+        const l = lon - l0;
+        const Z = sf * sp + cf * cp * Math.cos(l);
+        if (Z <= 0) continue;
+        const X = cp * Math.sin(l);
+        const Y = cf * sp - sf * cp * Math.cos(l);
+        ctx.globalAlpha = 0.2 + 0.72 * Z;
+        ctx.beginPath();
+        ctx.arc(cx + R * X, cy - R * Y, dotBase * (0.55 + 0.45 * Z), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      const proj = (lon: number, lat: number, h = 1): [number, number, number] => {
+        const l = lon * RAD - l0;
+        const p = lat * RAD;
+        const cp = Math.cos(p);
+        const sp = Math.sin(p);
+        const X = cp * Math.sin(l);
+        const Y = cf * sp - sf * cp * Math.cos(l);
+        const Z = sf * sp + cf * cp * Math.cos(l);
+        return [cx + R * h * X, cy - R * h * Y, Z];
+      };
+
+      const home: [number, number] = ND_WORLD.c.IN || [data.homeLon, data.homeLat];
+      const homeP = proj(home[0], home[1]);
+
+      // Spherical arcs from home to destinations
+      if (homeP[2] > 0.05) {
+        ctx.strokeStyle = blue;
+        ctx.lineCap = 'round';
+        data.countries.forEach((ct) => {
+          if (ct.domestic) return;
+          const to: [number, number] = ND_WORLD.c[ct.code] || [ct.lon, ct.lat];
+          ctx.lineWidth = Math.max(1.1, Math.min(3.4, 0.9 + ct.sharePct / 10));
+          ctx.globalAlpha = 0.38 + Math.min(0.55, ct.sharePct / 24);
+          ctx.beginPath();
+          let pen = false;
+          for (let i = 0; i <= 56; i++) {
+            const t = i / 56;
+            const [lo, la, d] = slerp(home, to, t);
+            const h = 1 + Math.sin(Math.PI * t) * Math.min(0.11, d * 0.08);
+            const [x, y] = proj(lo, la, h);
+            if (proj(lo, la)[2] > 0.02) {
+              if (pen) ctx.lineTo(x, y);
+              else ctx.moveTo(x, y);
+              pen = true;
+            } else {
+              pen = false;
+            }
+          }
+          ctx.stroke();
+        });
+        ctx.globalAlpha = 1;
+      }
+
+      // Destination pins + labels
+      data.countries.forEach((ct) => {
+        const ll: [number, number] = ct.domestic ? home : ND_WORLD.c[ct.code] || [ct.lon, ct.lat];
+        const [x, y, z] = proj(ll[0], ll[1]);
+        if (z <= 0.08) return;
+        ctx.beginPath();
+        ctx.arc(x, y, ct.domestic ? 5.5 : 3.8, 0, Math.PI * 2);
+        ctx.fillStyle = ct.domestic ? green : blue;
+        ctx.fill();
+        ctx.strokeStyle = isLight ? '#ffffff' : '#131416';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        if (!compact) {
+          ctx.font = '600 10.5px "Google Sans Flex", "Google Sans", system-ui, sans-serif';
+          ctx.fillStyle = textPrimary;
+          ctx.fillText(`${ct.code} ${ct.sharePct}%`, x + 8, y + 3.5);
+        }
+      });
+    };
+
+    draw();
+    const obs = new MutationObserver(draw);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => obs.disconnect();
+  }, [data, landDots, rot, size, compact]);
 
   return (
-    <div
-      className="relative select-none flex items-center justify-center"
-      style={{ cursor: compact ? 'default' : dragging ? 'grabbing' : 'grab' }}
+    <canvas
+      ref={canvasRef}
+      style={{
+        width: size,
+        height: size,
+        cursor: compact ? 'default' : 'grab',
+        touchAction: 'none',
+      }}
       onPointerDown={(e) => {
         if (compact) return;
-        setDragging(true);
-        setLastPos({ x: e.clientX, y: e.clientY });
+        dragRef.current = { active: true, x: e.clientX, y: e.clientY };
+        (e.target as HTMLElement).setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
-        if (!dragging || !lastPos || compact) return;
-        setRotLon((prev) => prev - (e.clientX - lastPos.x) * 0.45);
-        setRotLat((prev) => Math.max(-45, Math.min(55, prev + (e.clientY - lastPos.y) * 0.35)));
-        setLastPos({ x: e.clientX, y: e.clientY });
+        if (!dragRef.current.active || compact) return;
+        const dx = e.clientX - dragRef.current.x;
+        const dy = e.clientY - dragRef.current.y;
+        dragRef.current = { active: true, x: e.clientX, y: e.clientY };
+        setRot((r) => ({
+          lam: r.lam - dx * 0.45,
+          phi: Math.max(-45, Math.min(55, r.phi + dy * 0.35)),
+        }));
       }}
-      onPointerUp={() => setDragging(false)}
-      onPointerLeave={() => setDragging(false)}
-    >
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        <defs>
-          <radialGradient id="globeSphere" cx="38%" cy="32%" r="70%">
-            <stop offset="0%" stopColor="#1e3a5f" stopOpacity="0.45" />
-            <stop offset="100%" stopColor="#090d16" stopOpacity="0.92" />
-          </radialGradient>
-        </defs>
-
-        <circle cx={cx} cy={cy} r={r} fill="url(#globeSphere)" stroke="var(--border)" strokeWidth="1.2" />
-
-        {/* Graticule rings */}
-        <ellipse cx={cx} cy={cy} rx={r} ry={r * 0.32} fill="none" stroke="var(--border)" strokeOpacity="0.35" strokeDasharray="2 3" />
-        <ellipse cx={cx} cy={cy} rx={r * 0.55} ry={r} fill="none" stroke="var(--border)" strokeOpacity="0.3" strokeDasharray="2 3" />
-
-        {/* Land dots */}
-        {dots.map((d, i) => {
-          const p = project(d.lat, d.lon);
-          if (!p.visible) return null;
-          return <circle key={i} cx={p.x} cy={p.y} r={compact ? 1.2 : 1.75} fill="#60a5fa" opacity={0.42} />;
-        })}
-
-        {/* Traffic arcs from home */}
-        {data.countries.map((c) => {
-          if (c.domestic) return null;
-          const dest = project(c.lat, c.lon);
-          if (!home.visible && !dest.visible) return null;
-          const mx = (home.x + dest.x) / 2;
-          const my = (home.y + dest.y) / 2 - Math.min(48, Math.hypot(home.x - dest.x, home.y - dest.y) * 0.32);
-          return (
-            <g key={c.code}>
-              <path
-                d={`M ${home.x} ${home.y} Q ${mx} ${my} ${dest.x} ${dest.y}`}
-                fill="none"
-                stroke="#006fff"
-                strokeWidth={Math.max(1.2, c.sharePct / 11)}
-                strokeOpacity="0.78"
-                strokeDasharray="4 4"
-                className="topo-flow"
-              />
-              {dest.visible && (
-                <g>
-                  <circle cx={dest.x} cy={dest.y} r="4.5" fill="#10b981" stroke="#0f1115" strokeWidth="1.5" />
-                  {!compact && (
-                    <text x={dest.x + 7} y={dest.y + 3} fontSize="10" fill="var(--text-primary)" fontWeight="600">
-                      {c.code} {c.sharePct}%
-                    </text>
-                  )}
-                </g>
-              )}
-            </g>
-          );
-        })}
-
-        {/* Home beacon */}
-        {home.visible && (
-          <g>
-            <circle cx={home.x} cy={home.y} r="8" fill="#006fff" opacity="0.22" />
-            <circle cx={home.x} cy={home.y} r="4" fill="#006fff" stroke="#fff" strokeWidth="1.5" />
-          </g>
-        )}
-      </svg>
-    </div>
+      onPointerUp={() => {
+        dragRef.current.active = false;
+      }}
+      onPointerLeave={() => {
+        dragRef.current.active = false;
+      }}
+    />
   );
 }

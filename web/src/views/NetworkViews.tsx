@@ -200,6 +200,7 @@ export function ConnectionsView({ data, redact }: { data: DashboardBundle; redac
 
 export function DataMapView({ data }: { data: DashboardBundle }) {
   const { datamap } = data;
+  const [focusCoords, setFocusCoords] = useState<[number, number] | null>(null);
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
@@ -208,7 +209,7 @@ export function DataMapView({ data }: { data: DashboardBundle }) {
             <div>
               <h2 className="text-[15px] font-semibold">Where Your Data Goes</h2>
               <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                Drag to rotate · {datamap.homeCity} · {datamap.totalGb} GB mapped
+                Drag to rotate · Click any country to focus · {datamap.homeCity} · {datamap.totalGb} GB
               </p>
             </div>
             <div className="flex gap-2 text-[11px] font-semibold tabular-nums">
@@ -216,7 +217,7 @@ export function DataMapView({ data }: { data: DashboardBundle }) {
               <span className="px-2.5 py-1 rounded-full" style={{ background: 'var(--unifi-blue-soft)', color: 'var(--unifi-blue)' }}>Global {datamap.internationalPct}%</span>
             </div>
           </div>
-          <GlobeMap data={datamap} size={320} />
+          <GlobeMap data={datamap} size={350} targetCoords={focusCoords} />
         </div>
 
         <div className="xl:col-span-5 space-y-4">
@@ -245,7 +246,11 @@ export function DataMapView({ data }: { data: DashboardBundle }) {
           <div className="unifi-card p-5 space-y-2.5">
             <h3 className="text-[14px] font-semibold">Destination Countries</h3>
             {datamap.countries.map((c) => (
-              <div key={c.code} className="space-y-1 text-xs">
+              <button
+                key={c.code}
+                onClick={() => setFocusCoords([c.lon, c.lat])}
+                className="w-full text-left space-y-1 text-xs p-1.5 -mx-1.5 rounded-lg transition-colors hover:bg-[var(--bg-card-hover)]"
+              >
                 <div className="flex justify-between">
                   <span className="font-medium">{c.name} <span style={{ color: 'var(--text-muted)' }}>({c.code})</span></span>
                   <span className="tabular-nums" style={{ color: 'var(--text-secondary)' }}>
@@ -255,7 +260,7 @@ export function DataMapView({ data }: { data: DashboardBundle }) {
                 <div className="h-1.5 rounded-full" style={{ background: 'var(--bg-pill)' }}>
                   <div className="h-full rounded-full" style={{ width: `${c.sharePct}%`, background: c.domestic ? 'var(--unifi-green)' : 'var(--unifi-blue)' }} />
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         </div>
