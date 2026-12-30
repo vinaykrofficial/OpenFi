@@ -113,6 +113,12 @@ Optional **`Rust` native collector** (`aarch64` JIDU 6101/6J01/6J11 & `x86_64`):
 wget -qO- https://raw.githubusercontent.com/vinaykrofficial/OpenFi/main/install.sh | sh -s -- --rust
 ```
 
+**Safe 5-Minute Try Mode** *(auto-removes itself & restores original UI after 5 min, with a live top-right countdown + `Keep` button)*:
+
+```sh
+wget -qO- https://raw.githubusercontent.com/vinaykrofficial/OpenFi/main/install.sh | sh -s -- --try
+```
+
 After install, open: **`http://<router-ip>/openfi/`**
 
 ---

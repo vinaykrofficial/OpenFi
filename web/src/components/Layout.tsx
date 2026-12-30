@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import type { JiduProfileId, PlatformInfo, ThemeMode } from '../api/types';
 import { OpenFiLogo } from './OpenFiLogo';
+import { TryModePill } from './TryModePill';
 
 export type NavId =
   | 'dashboard'
@@ -188,6 +189,7 @@ export function Layout({
           </div>
 
           <div className="flex items-center gap-2">
+            <TryModePill />
             <select
               value={profileId}
               onChange={(e) => onProfileChange(e.target.value as JiduProfileId)}

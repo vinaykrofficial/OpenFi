@@ -5,13 +5,22 @@
 #     wget -qO- https://raw.githubusercontent.com/vinaykrofficial/OpenFi/main/install.sh | sh
 #   Optional Rust collector (aarch64 / x86_64):
 #     wget -qO- https://raw.githubusercontent.com/vinaykrofficial/OpenFi/main/install.sh | sh -s -- --rust
+#   Safe 5-minute Try Mode (auto-reverts & deletes itself after 5 min):
+#     wget -qO- https://raw.githubusercontent.com/vinaykrofficial/OpenFi/main/install.sh | sh -s -- --try
 
 set -e
 
 REPO="vinaykrofficial/OpenFi"
-TAG="${OPENFI_TAG:-v0.1.1-alpha}"
+TAG="${OPENFI_TAG:-v0.1.2-alpha}"
 USE_RUST=0
-[ "${1:-}" = "--rust" ] && USE_RUST=1
+TRY_MODE=0
+TRY_SECS=300
+for arg in "$@"; do
+  case "$arg" in
+    --rust) USE_RUST=1 ;;
+    --try)  TRY_MODE=1 ;;
+  esac
+done
 
 echo "=== OpenFi Installer ($TAG) ==="
 
@@ -70,13 +79,34 @@ fi
 
 # 4. Enable & start services
 echo "[4/4] Starting OpenFi & reloading rpcd..."
-/etc/init.d/unifi-lookout enable 2>/dev/null || true
-/etc/init.d/unifi-lookout restart 2>/dev/null || true
 /etc/init.d/rpcd reload 2>/dev/null || true
+if [ "$TRY_MODE" -eq 1 ]; then
+  /etc/init.d/unifi-lookout start 2>/dev/null || true
+  EXPIRES="$(( $(date +%s) + TRY_SECS ))"
+  echo "{\"try\":true,\"expiresAt\":$EXPIRES,\"durationSec\":$TRY_SECS}" > /www/openfi/try.json
+  cat > /tmp/openfi-try-watchdog.sh <<'EOF'
+#!/bin/sh
+sleep 300
+[ -f /tmp/openfi-keep ] && { rm -f /tmp/openfi-keep /www/openfi/try.json /tmp/openfi-try-watchdog.sh; exit 0; }
+/etc/init.d/unifi-lookout stop 2>/dev/null || true
+/etc/init.d/unifi-lookout disable 2>/dev/null || true
+rm -rf /www/openfi /usr/share/unifi-lookout /etc/init.d/unifi-lookout /usr/libexec/rpcd/unifi-lookout /usr/sbin/openfi-collector /tmp/unifi-lookout /tmp/openfi-try-watchdog.sh
+/etc/init.d/rpcd reload 2>/dev/null || true
+EOF
+  chmod +x /tmp/openfi-try-watchdog.sh
+  (/tmp/openfi-try-watchdog.sh >/dev/null 2>&1 &)
+  echo ""
+  echo "=== OpenFi TRY MODE Active (Auto-removes in 5 min!) ==="
+  echo "Keep permanently: touch /tmp/openfi-keep"
+else
+  /etc/init.d/unifi-lookout enable 2>/dev/null || true
+  /etc/init.d/unifi-lookout restart 2>/dev/null || true
+  rm -f /www/openfi/try.json
+fi
 rm -rf "$TMP_DIR"
 
 LAN_IP="$(uci -q get network.lan.ipaddr || echo '192.168.2.1')"
 echo ""
-echo "=== OpenFi Installed! ==="
-echo "Web UI: http://$LAN_IP/openfi/"
+echo "=== OpenFi Ready! ==="
+echo "Web UI: http://$LAN_IP/openfi/$([ "$TRY_MODE" -eq 1 ] && echo '?try=1')"
 echo "Uninstall: rm -rf /www/openfi /www/unifi-lookout /usr/share/unifi-lookout /etc/init.d/unifi-lookout /usr/libexec/rpcd/unifi-lookout /usr/sbin/openfi-collector && /etc/init.d/rpcd reload"
