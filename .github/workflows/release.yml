@@ -1,0 +1,112 @@
+name: Release OpenFi (Lua + Rust)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0-alpha)'
+        required: false
+        default: 'v0.1.0-alpha'
+
+permissions:
+  contents: write
+
+jobs:
+  build-web-and-lua:
+    name: Build Web UI & Lua/ucode Bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build OpenFi Web SPA
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Package universal Lua/ucode tarball
+        run: |
+          mkdir -p dist backend/lua-ucode/www/unifi-lookout
+          rm -rf backend/lua-ucode/www/unifi-lookout/*
+          cp -a web/dist/* backend/lua-ucode/www/unifi-lookout/
+          tar -czf dist/openfi-lua-ucode-all.tar.gz -C backend/lua-ucode etc usr www
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lua-bundle
+          path: dist/openfi-lua-ucode-all.tar.gz
+
+  build-rust:
+    name: Build Rust Collector (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-unknown-linux-musl
+            artifact: openfi-collector-aarch64-musl
+          - target: x86_64-unknown-linux-musl
+            artifact: openfi-collector-x86_64-musl
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain & musl target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install musl-tools (x86_64)
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      - name: Build static Rust collector
+        working-directory: backend/native/rust
+        run: |
+          cargo build --release --target ${{ matrix.target }}
+          mkdir -p ../../../dist
+          cp target/${{ matrix.target }}/release/openfi-collector ../../../dist/${{ matrix.artifact }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.artifact }}
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-web-and-lua, build-rust]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        working-directory: dist
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: OpenFi ${{ github.event.inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          prerelease: true
+          files: |
+            dist/openfi-lua-ucode-all.tar.gz
+            dist/openfi-collector-aarch64-musl
+            dist/openfi-collector-x86_64-musl
+            dist/SHA256SUMS.txt
