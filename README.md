@@ -11,7 +11,7 @@ An authentic **UniFi-style LuCI replacement** for OpenWrt that unifies:
 ## Repository Layout
 
 ```text
-UniFi-LookOUT-Openwrt-Alpha/
+OpenFi/
 ├── ARCHITECTURE.md            # Hardware matrix, API contract, collector specs
 ├── web/                       # React + TypeScript + Vite + Tailwind UniFi-style SPA
 ├── backend/
