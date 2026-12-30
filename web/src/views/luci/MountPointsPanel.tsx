@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Pencil, Trash2, Plus, GripVertical } from 'lucide-react';
-import { uciCommitAndApply } from '../../api/uci';
+import { uciCommitAndApply, uciGet } from '../../api/uci';
+import { detectMode } from '../../api/client';
 import { CrudModal } from './CrudModal';
 
 interface MountedFs {
@@ -73,6 +74,52 @@ export function MountPointsPanel({ onToast }: { onToast: (msg: string) => void }
   const [editMount, setEditMount] = useState<MountEntry | 'new' | null>(null);
   const [editSwap, setEditSwap] = useState<SwapEntry | 'new' | null>(null);
 
+  useEffect(() => {
+    let active = true;
+    void detectMode().then((mode) => {
+      if (!active || mode !== 'live') return;
+      setMounted([]);
+      setMounts([]);
+      setSwaps([]);
+      void uciGet('fstab').then((vals) => {
+        if (!active || !vals) return;
+        const loadedMounts: MountEntry[] = [];
+        const loadedSwaps: SwapEntry[] = [];
+        for (const [sec, opt] of Object.entries(vals)) {
+          if (opt['.type'] === 'global') {
+            setGlobalCfg({
+              anonSwap: opt.anon_swap === '1' || opt.anon_swap === 1,
+              anonMount: opt.anon_mount === '1' || opt.anon_mount === 1,
+              autoSwap: opt.auto_swap !== '0' && opt.auto_swap !== 0,
+              autoMount: opt.auto_mount !== '0' && opt.auto_mount !== 0,
+              checkFs: opt.check_fs === '1' || opt.check_fs === 1,
+            });
+          } else if (opt['.type'] === 'mount') {
+            loadedMounts.push({
+              id: sec,
+              enabled: opt.enabled !== '0' && opt.enabled !== 0,
+              uuid: String(opt.uuid || ''),
+              deviceLabel: String(opt.device || opt.label || ''),
+              mountPoint: String(opt.target || ''),
+              filesystem: String(opt.fstype || 'auto'),
+              options: String(opt.options || 'defaults'),
+            });
+          } else if (opt['.type'] === 'swap') {
+            loadedSwaps.push({
+              id: sec,
+              enabled: opt.enabled !== '0' && opt.enabled !== 0,
+              uuid: String(opt.uuid || ''),
+              deviceLabel: String(opt.device || opt.label || ''),
+            });
+          }
+        }
+        setMounts(loadedMounts);
+        setSwaps(loadedSwaps);
+      });
+    });
+    return () => { active = false; };
+  }, []);
+
   const resetAll = () => {
     setGlobalCfg({ anonSwap: false, anonMount: false, autoSwap: true, autoMount: true, checkFs: true });
     setMounted(INITIAL_MOUNTED);
@@ -83,8 +130,8 @@ export function MountPointsPanel({ onToast }: { onToast: (msg: string) => void }
 
   const saveApply = async (mode: 'apply' | 'save') => {
     if (mode === 'apply') {
-      await uciCommitAndApply('fstab');
-      onToast("Saved & applied 'fstab' configuration via ubus UCI.");
+      const ok = await uciCommitAndApply('fstab');
+      onToast(ok ? "Saved & applied 'fstab' configuration via ubus UCI." : "Failed to apply 'fstab' configuration via ubus UCI.");
     } else {
       onToast("Staged 'fstab' changes (Save & Apply to commit).");
     }

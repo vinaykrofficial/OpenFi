@@ -22,6 +22,7 @@ import {
   Gauge,
   Download,
   Layers,
+  Server,
   type LucideIcon,
 } from 'lucide-react';
 import type { DashboardBundle, PackageItem, ThemeMode, VpnTunnel } from '../api/types';
@@ -29,7 +30,8 @@ import { uciCommitAndApply, uciSet } from '../api/uci';
 import { CrudModal, type FieldDef } from './luci/CrudModal';
 import { INITIAL_LUCI_STATE, type LuciState } from './luci/luciData';
 import { MountPointsPanel } from './luci/MountPointsPanel';
-import { InterfacesPanel, WirelessPanel, DhcpDnsPanel, FirewallPanel } from './luci/LuciNetworkPanels';
+import { InterfacesPanel, WirelessPanel, FirewallPanel } from './luci/LuciNetworkPanels';
+import { DhcpPanel, DnsPanel } from './luci/DhcpDnsSplitPanels';
 
 type SettingsSection =
   | 'system'
@@ -44,6 +46,7 @@ type SettingsSection =
   | 'devices'
   | 'wireless'
   | 'dhcp'
+  | 'dns'
   | 'firewall'
   | 'routes'
   | 'sqm'
@@ -63,7 +66,8 @@ const MENU: { id: SettingsSection; label: string; group: string; icon: LucideIco
   { id: 'interfaces', label: 'Interfaces', group: 'Network', icon: Network },
   { id: 'devices', label: 'Devices / VLANs', group: 'Network', icon: Layers },
   { id: 'wireless', label: 'Wireless & SSIDs', group: 'Network', icon: Wifi },
-  { id: 'dhcp', label: 'DHCP & DNS', group: 'Network', icon: HardDrive },
+  { id: 'dhcp', label: 'DHCP', group: 'Network', icon: HardDrive },
+  { id: 'dns', label: 'DNS', group: 'Network', icon: Server },
   { id: 'firewall', label: 'Firewall (fw4)', group: 'Network', icon: Shield },
   { id: 'routes', label: 'Static Routes', group: 'Network', icon: Route },
   { id: 'sqm', label: 'SQM / QoS', group: 'Network', icon: Gauge },
@@ -147,8 +151,8 @@ export function SettingsView({
   };
 
   const applyConfig = async (cfg: string, msg?: string) => {
-    await uciCommitAndApply(cfg);
-    showToast(msg || `Saved & applied '${cfg}' via ubus UCI.`);
+    const ok = await uciCommitAndApply(cfg);
+    showToast(ok ? (msg || `Saved & applied '${cfg}' via ubus UCI.`) : `Failed to apply '${cfg}' via ubus UCI.`);
   };
 
   const openCrud = <T extends { id: string }>(
@@ -310,8 +314,11 @@ export function SettingsView({
         {/* WIRELESS — full 1:1 LuCI */}
         {section === 'wireless' && <WirelessPanel onToast={showToast} />}
 
-        {/* DHCP & DNS — full 1:1 LuCI */}
-        {section === 'dhcp' && <DhcpDnsPanel onToast={showToast} />}
+        {/* DHCP — separate 1:1 EasyWRT/LuCI tab */}
+        {section === 'dhcp' && <DhcpPanel onToast={showToast} />}
+
+        {/* DNS — separate 1:1 EasyWRT/LuCI tab */}
+        {section === 'dns' && <DnsPanel onToast={showToast} />}
 
         {/* FIREWALL — full 1:1 LuCI */}
         {section === 'firewall' && <FirewallPanel onToast={showToast} />}

@@ -20,16 +20,18 @@
 				"system": [ "board", "info" ],
 				"network.interface": [ "dump" ],
 				"network.wireless": [ "status" ],
-				"uci": [ "get" ]
-			}
+				"uci": [ "get", "changes" ]
+			},
+			"uci": [ "*" ]
 		},
 		"write": {
 			"ubus": {
 				"unifi-lookout": [ "client_action", "adguard", "adblock_lean" ],
 				"luci.adblock-lean": [ "*" ],
-				"uci": [ "set", "add", "delete", "commit", "apply" ],
+				"uci": [ "set", "add", "delete", "commit", "apply", "confirm", "revert" ],
 				"file": [ "read", "write", "exec" ]
-			}
+			},
+			"uci": [ "*" ]
 		}
 	},
 	"unauthenticated": {

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Globe, Router, Wifi, Cable, Usb } from 'lucide-react';
 import type { ClientDevice, DashboardBundle } from '../api/types';
 import { ClientBrandBadge } from '../components/Icons';
+import { Rj45JackSvg } from '../components/PortStrip';
 
 function linkStyle(mbps: number, color: string) {
   const isHeavy = mbps >= 35;
@@ -110,9 +111,26 @@ export function TopologyView({ data }: { data: DashboardBundle }) {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h2 className="text-[15px] font-semibold">Live Traffic Topology</h2>
-          <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-            Line thickness & animation speed scale with live throughput · Per WAN / USB / LAN port breakdown
-          </p>
+          <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+            <span
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border font-medium"
+              style={{ background: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              Line thickness &amp; flow speed scale with live throughput
+            </span>
+            <span
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-mono text-[10.5px]"
+              style={{ background: 'var(--bg-card)', borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+            >
+              <span style={{ color: 'var(--chart-down)' }}>WAN</span>
+              <span>·</span>
+              <span style={{ color: 'var(--unifi-amber)' }}>USB</span>
+              <span>·</span>
+              <span style={{ color: 'var(--unifi-green)' }}>LAN</span>
+              <span className="font-sans ml-0.5">breakdown</span>
+            </span>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
@@ -223,20 +241,39 @@ export function TopologyView({ data }: { data: DashboardBundle }) {
               return (
                 <div
                   key={p.id}
-                  className="rounded-[6px] border px-2.5 py-2 text-center"
+                  className="rounded-[6px] border px-2.5 py-2 text-center transition-colors"
                   style={{
-                    background: heavy ? 'var(--unifi-blue-soft)' : 'var(--bg-input)',
-                    borderColor: heavy ? 'var(--unifi-blue)' : p.up ? 'var(--border)' : 'var(--border-subtle)',
+                    background: p.up ? 'rgba(16, 185, 129, 0.06)' : 'var(--bg-panel)',
+                    borderColor: p.up
+                      ? (heavy ? 'rgba(16, 185, 129, 0.42)' : 'rgba(16, 185, 129, 0.22)')
+                      : 'var(--border-subtle)',
                   }}
                 >
-                  <div className="flex items-center justify-center gap-1 text-[11px] font-semibold">
-                    {p.icon === 'wan' ? <Globe size={11} style={{ color: 'var(--chart-down)' }} /> : p.icon === 'usb' ? <Usb size={11} style={{ color: 'var(--unifi-amber)' }} /> : <Cable size={11} style={{ color: p.up ? 'var(--unifi-green)' : 'var(--text-muted)' }} />}
-                    {p.label}
+                  <div className="flex items-center justify-between w-full px-0.5 text-[10.5px] font-semibold">
+                    <span className="truncate">{p.label}</span>
+                    <span
+                      className="text-[9.5px] font-medium px-1.5 py-0.5 rounded tabular-nums"
+                      style={{
+                        background: p.icon === 'wan' ? 'var(--unifi-blue-soft)' : 'var(--bg-pill)',
+                        color: p.icon === 'wan' ? 'var(--unifi-blue)' : 'var(--text-secondary)',
+                      }}
+                    >
+                      {p.up ? (p.speedMbps >= 1000 ? `${p.speedMbps / 1000}G` : `${p.speedMbps}M`) : 'DOWN'}
+                    </span>
                   </div>
-                  <div className="text-[10px] tabular-nums mt-0.5" style={{ color: p.up ? 'var(--text-secondary)' : 'var(--text-muted)' }}>
-                    {p.up ? (p.speedMbps >= 1000 ? `${p.speedMbps / 1000}G` : `${p.speedMbps}M`) : 'DOWN'}
+                  <div className="flex items-center justify-center my-0.5">
+                    {p.icon === 'usb' ? (
+                      <div
+                        className="w-[48px] h-[34px] rounded-[5px] flex items-center justify-center border"
+                        style={{ background: '#11141a', borderColor: p.up ? '#f59e0b' : '#334155' }}
+                      >
+                        <Usb size={17} style={{ color: p.up ? '#fbbf24' : '#71717a' }} />
+                      </div>
+                    ) : (
+                      <Rj45JackSvg up={p.up} speedMbps={p.speedMbps} trafficMbps={total} width={48} height={34} />
+                    )}
                   </div>
-                  <div className="text-[10px] tabular-nums font-semibold mt-0.5" style={{ color: total > 0.2 ? 'var(--chart-down)' : 'var(--text-muted)' }}>
+                  <div className="text-[10px] tabular-nums font-semibold" style={{ color: total > 0.2 ? 'var(--chart-down)' : 'var(--text-muted)' }}>
                     {total > 0 ? `↓${p.rxMbps.toFixed(0)} ↑${p.txMbps.toFixed(0)}` : '—'}
                   </div>
                 </div>

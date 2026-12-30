@@ -79,6 +79,37 @@ export async function loadDashboard(profileId: JiduProfileId): Promise<{ mode: D
     return { mode: 'mock', data: base };
   }
 
+  // Strictly zero-out demo/mock data in live router mode so only real metrics ever appear
+  base.clients = [];
+  base.radios = [];
+  base.connections = [];
+  base.logs = [];
+  base.status.ports = [];
+  base.traffic = { '5m': [], '1h': [], '24h': [], '7d': [], '30d': [] };
+  base.status.isp.name = 'WAN';
+  base.status.isp.org = '';
+  base.status.isp.ip = '—';
+  base.status.isp.downMbps = 0;
+  base.status.isp.upMbps = 0;
+  base.status.isp.latencyMs = 0;
+  base.status.isp.lossPct = 0;
+  base.status.isp.multiWan = [];
+  base.status.health.cpuPct = 0;
+  base.status.health.ramPct = 0;
+  base.status.health.ramUsedMb = 0;
+  base.status.health.ramAvailMb = 0;
+  base.status.health.ramTotalMb = 0;
+  base.status.health.swapActive = false;
+  base.status.health.swapUsedMb = 0;
+  base.status.health.swapTotalMb = 0;
+  base.status.health.usbStorage = undefined;
+  base.status.health.tempC = 0;
+  base.status.health.conntrackUsed = 0;
+  base.adguard.installed = false;
+  base.adguard.running = false;
+  base.adblockLean.installed = false;
+  base.adblockLean.running = false;
+
   // Pull all real router endpoints in parallel — any unpopulated endpoint keeps safe fallback
   const [st, cl, rad, tr, conns, lg, ag, abl] = await Promise.all([
     safeCall<{
@@ -149,7 +180,7 @@ export async function loadDashboard(profileId: JiduProfileId): Promise<{ mode: D
     }));
   }
 
-  if (Array.isArray(cl?.clients) && cl.clients.length > 0) {
+  if (Array.isArray(cl?.clients)) {
     base.clients = cl.clients.map((c): ClientDevice => ({
       id: c.id || c.mac,
       name: c.name || c.ip || c.mac,
@@ -177,7 +208,7 @@ export async function loadDashboard(profileId: JiduProfileId): Promise<{ mode: D
     }));
   }
 
-  if (Array.isArray(rad?.radios) && rad.radios.length > 0) {
+  if (Array.isArray(rad?.radios)) {
     base.radios = rad.radios.map((r): RadioInfo => ({
       id: r.id,
       iface: r.iface,
@@ -198,17 +229,17 @@ export async function loadDashboard(profileId: JiduProfileId): Promise<{ mode: D
 
   if (tr) {
     (['5m', '1h', '24h', '7d', '30d'] as TimeRange[]).forEach((k) => {
-      if (Array.isArray(tr[k]) && tr[k].length > 0) {
+      if (Array.isArray(tr[k])) {
         base.traffic[k] = tr[k];
       }
     });
   }
 
-  if (Array.isArray(conns?.connections) && conns.connections.length > 0) {
+  if (Array.isArray(conns?.connections)) {
     base.connections = conns.connections;
   }
 
-  if (Array.isArray(lg?.logs) && lg.logs.length > 0) {
+  if (Array.isArray(lg?.logs)) {
     base.logs = lg.logs;
   }
 

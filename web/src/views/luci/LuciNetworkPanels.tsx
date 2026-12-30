@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Pencil, Trash2, Plus, RotateCw, Square, Wifi, WifiOff, Network, Radio, Plug, Lock } from 'lucide-react';
-import { uciCommitAndApply } from '../../api/uci';
+import { uciAdd, uciCommitAndApply, uciDelete, uciGet, uciRevert, uciSet } from '../../api/uci';
+import { detectMode } from '../../api/client';
+import { ubusCall } from '../../api/ubus';
 import { CrudModal } from './CrudModal';
+import { DevicesPanel, GlobalNetworkOptionsPanel } from './DevicesPanel';
 
 const inputCls = 'w-full px-3 py-2 text-xs rounded-lg border outline-none transition-colors focus:border-[var(--unifi-blue)]';
 const inputStyle = { background: 'var(--bg-input)', borderColor: 'var(--border)', color: 'var(--text-primary)' };
@@ -11,8 +14,8 @@ function SaveBar({ cfg, onReset, onToast }: { cfg: string; onReset: () => void; 
     <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t" style={{ borderColor: 'var(--border)' }}>
       <button
         onClick={async () => {
-          await uciCommitAndApply(cfg);
-          onToast(`Saved & applied '${cfg}' via ubus UCI.`);
+          const ok = await uciCommitAndApply(cfg);
+          onToast(ok ? `Saved & applied '${cfg}' via ubus UCI.` : `Failed to apply '${cfg}' via ubus UCI.`);
         }}
         className="px-4 py-1.5 rounded-[6px] text-xs font-semibold text-white"
         style={{ background: '#38cc65' }}
@@ -158,22 +161,87 @@ function InterfaceAdaptiveBadge({ r }: { r: IfaceRow }) {
 }
 
 export function InterfacesPanel({ onToast }: { onToast: (msg: string) => void }) {
+  const [subTab, setSubTab] = useState<'interfaces' | 'devices' | 'global'>('interfaces');
   const [rows, setRows] = useState<IfaceRow[]>(INIT_IFACES);
   const [edit, setEdit] = useState<IfaceRow | 'new' | null>(null);
 
+  useEffect(() => {
+    let active = true;
+    void detectMode().then((mode) => {
+      if (!active || mode !== 'live') return;
+      setRows([]);
+      void uciGet('network').then((vals) => {
+        if (!active || !vals) return;
+        const loaded: IfaceRow[] = [];
+        for (const [sec, opt] of Object.entries(vals)) {
+          if (opt['.type'] !== 'interface' || sec === 'loopback') continue;
+          const proto = String(opt.proto || 'none');
+          loaded.push({
+            id: sec,
+            name: sec,
+            proto: proto === 'static' ? 'Static address' : proto === 'dhcp' ? 'DHCP client' : proto === 'dhcpv6' ? 'DHCPv6 client' : proto === 'pppoe' ? 'PPPoE' : proto === 'wireguard' ? 'WireGuard VPN' : proto,
+            device: String(opt.device || opt.ifname || sec),
+            uptime: '—',
+            mac: opt.macaddr ? String(opt.macaddr) : '—',
+            rx: '—',
+            tx: '—',
+            ipv4: opt.ipaddr ? `${String(opt.ipaddr)}${opt.netmask ? ` (${String(opt.netmask)})` : ''}` : '—',
+            gateway: opt.gateway ? String(opt.gateway) : '—',
+            dns: Array.isArray(opt.dns) ? opt.dns.join(', ') : String(opt.dns || '—'),
+            mtu: opt.mtu ? String(opt.mtu) : '1500',
+            up: opt.disabled !== '1' && opt.disabled !== 1 && opt.auto !== '0',
+          });
+        }
+        setRows(loaded);
+      });
+    });
+    return () => { active = false; };
+  }, []);
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-        <div>
-          <h2 className="text-[16px] font-semibold">Interfaces</h2>
-          <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>Full logical interface control — IPv4/IPv6, MTU, DHCP, MAC, RX/TX counters &amp; lifecycle</p>
+      {/* 3-tab LuCI /admin/network/network bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+        <div
+          className="inline-flex rounded-[6px] border p-0.5 gap-0.5"
+          style={{ background: 'var(--bg-panel)', borderColor: 'var(--border)' }}
+        >
+          {([
+            ['interfaces', 'Interfaces'],
+            ['devices', 'Devices'],
+            ['global', 'Global network options'],
+          ] as const).map(([id, label]) => {
+            const active = subTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setSubTab(id)}
+                className="px-3.5 py-1.5 rounded-[4px] text-xs font-medium transition-colors"
+                style={{
+                  background: active ? 'var(--bg-card)' : 'transparent',
+                  color: active ? 'var(--unifi-green)' : 'var(--text-secondary)',
+                  boxShadow: active ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
-        <button onClick={() => setEdit('new')} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-semibold text-white bg-[#006fff]">
-          <Plus size={13} /> Add new interface...
-        </button>
+        {subTab === 'interfaces' && (
+          <button onClick={() => setEdit('new')} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-semibold text-white bg-[#006fff]">
+            <Plus size={13} /> Add new interface...
+          </button>
+        )}
       </div>
 
-      <div className="space-y-2.5">
+      {subTab === 'devices' && <DevicesPanel onToast={onToast} />}
+      {subTab === 'global' && <GlobalNetworkOptionsPanel onToast={onToast} />}
+
+      {subTab === 'interfaces' && (
+        <>
+          <div className="space-y-2.5">
         {rows.map((r) => (
           <div key={r.id} className="rounded-[8px] border p-4 grid grid-cols-1 xl:grid-cols-12 gap-3 items-center" style={{ background: 'var(--bg-input)', borderColor: 'var(--border)' }}>
             <div className="xl:col-span-3 flex items-center gap-3">
@@ -200,13 +268,13 @@ export function InterfacesPanel({ onToast }: { onToast: (msg: string) => void })
               <button onClick={() => onToast(`Restarted interface '${r.name}'.`)} className="px-2.5 py-1 rounded-[5px] border text-[11px] font-medium" style={{ background: 'var(--bg-card)', borderColor: 'var(--border)' }}>
                 <RotateCw size={11} className="inline mr-1" />Restart
               </button>
-              <button onClick={() => { setRows(rows.map((x) => (x.id === r.id ? { ...x, up: !x.up } : x))); onToast(`${r.up ? 'Stopped' : 'Started'} '${r.name}'.`); }} className="px-2.5 py-1 rounded-[5px] border text-[11px] font-medium" style={{ background: 'var(--bg-card)', borderColor: 'var(--border)' }}>
+              <button onClick={async () => { const nextUp = !r.up; await uciSet('network', r.id, { disabled: nextUp ? '0' : '1' }); setRows(rows.map((x) => (x.id === r.id ? { ...x, up: nextUp } : x))); onToast(`${nextUp ? 'Started' : 'Stopped'} '${r.name}' — click Save & Apply to commit.`); }} className="px-2.5 py-1 rounded-[5px] border text-[11px] font-medium" style={{ background: 'var(--bg-card)', borderColor: 'var(--border)' }}>
                 <Square size={10} className="inline mr-1" />{r.up ? 'Stop' : 'Start'}
               </button>
               <button onClick={() => setEdit(r)} className="px-2.5 py-1 rounded-[5px] text-[11px] font-semibold text-white bg-[#006fff]">
                 <Pencil size={11} className="inline mr-1" />Edit
               </button>
-              <button onClick={() => { setRows(rows.filter((x) => x.id !== r.id)); onToast(`Deleted interface '${r.name}'.`); }} className="px-2.5 py-1 rounded-[5px] text-[11px] font-semibold" style={{ background: 'var(--unifi-red-soft)', color: 'var(--unifi-red)' }}>
+              <button onClick={async () => { await uciDelete('network', r.id); setRows(rows.filter((x) => x.id !== r.id)); onToast(`Deleted interface '${r.name}' — click Save & Apply to commit.`); }} className="px-2.5 py-1 rounded-[5px] text-[11px] font-semibold" style={{ background: 'var(--unifi-red-soft)', color: 'var(--unifi-red)' }}>
                 <Trash2 size={11} />
               </button>
             </div>
@@ -215,6 +283,8 @@ export function InterfacesPanel({ onToast }: { onToast: (msg: string) => void })
       </div>
 
       <SaveBar cfg="network" onReset={() => { setRows(INIT_IFACES); onToast('Interfaces reset.'); }} onToast={onToast} />
+        </>
+      )}
 
       {edit && (
         <CrudModal
@@ -230,11 +300,28 @@ export function InterfacesPanel({ onToast }: { onToast: (msg: string) => void })
             { key: 'mac', label: 'Override MAC address' },
           ]}
           initial={edit === 'new' ? { name: '', proto: 'Static address', device: 'br-lan.30', ipv4: '192.168.30.1/24', gateway: '', dns: '1.1.1.1', mtu: '1500', mac: '', rx: '0 B', tx: '0 B', uptime: '0s', up: true } : { ...edit }}
-          onSave={(vals) => {
-            if (edit === 'new') setRows([...rows, { id: `if-${Date.now()}`, ...(vals as Omit<IfaceRow, 'id'>) }]);
-            else setRows(rows.map((x) => (x.id === edit.id ? { ...x, ...(vals as Partial<IfaceRow>) } : x)));
+          onSave={async (vals) => {
+            const p = String(vals.proto || 'Static address').toLowerCase();
+            const protoKey = p.includes('pppoe') ? 'pppoe' : p.includes('dhcpv6') ? 'dhcpv6' : p.includes('dhcp') ? 'dhcp' : p.includes('wireguard') ? 'wireguard' : 'static';
+            const uciPayload: Record<string, unknown> = {
+              proto: protoKey,
+              device: String(vals.device || ''),
+              ...(vals.ipv4 && String(vals.ipv4) !== '—' ? { ipaddr: String(vals.ipv4).split('/')[0] } : {}),
+              ...(vals.gateway && String(vals.gateway) !== '—' ? { gateway: String(vals.gateway) } : {}),
+              ...(vals.dns && String(vals.dns) !== '—' ? { dns: String(vals.dns).split(',').map((s) => s.trim()).filter(Boolean) } : {}),
+              ...(vals.mtu ? { mtu: String(vals.mtu) } : {}),
+              ...(vals.mac && String(vals.mac) !== '—' ? { macaddr: String(vals.mac) } : {}),
+            };
+            if (edit === 'new') {
+              const secName = String(vals.name || `if_${Date.now()}`).replace(/[^a-zA-Z0-9_]/g, '_');
+              const sec = await uciAdd('network', 'interface', secName, uciPayload);
+              setRows([...rows, { id: sec || secName, ...(vals as Omit<IfaceRow, 'id'>) }]);
+            } else {
+              await uciSet('network', edit.id, uciPayload);
+              setRows(rows.map((x) => (x.id === edit.id ? { ...x, ...(vals as Partial<IfaceRow>) } : x)));
+            }
             setEdit(null);
-            onToast('Interface updated.');
+            onToast('Staged interface changes — click Save & Apply to commit.');
           }}
           onClose={() => setEdit(null)}
         />
@@ -248,8 +335,10 @@ export function InterfacesPanel({ onToast }: { onToast: (msg: string) => void })
  * ================================================================== */
 interface WifiSsidRow {
   id: string;
-  radio: 'radio0' | 'radio1';
+  uciSection?: string;
+  radio: string;
   ssid: string;
+  bssid: string;
   mode: string;
   encryption: string;
   network: string;
@@ -261,69 +350,226 @@ interface WifiSsidRow {
   enabled: boolean;
 }
 
+interface AssocStation {
+  network: string;
+  mac: string;
+  host: string;
+  signalNoise: string;
+  rxTxRate: string;
+}
+
 const INIT_SSIDS: WifiSsidRow[] = [
-  { id: 'ws1', radio: 'radio0', ssid: 'Jidu-IoT-2.4G', mode: 'Master', encryption: 'WPA2 PSK (CCMP)', network: 'iot', channel: '6', width: 'HE40', txpower: '20 dBm', clients: 2, signal: '-58 / -92 dBm', enabled: true },
-  { id: 'ws2', radio: 'radio1', ssid: 'Jidu-5G-AX', mode: 'Master', encryption: 'WPA2/WPA3 Mixed (SAE)', network: 'lan', channel: '36', width: 'HE160', txpower: '23 dBm', clients: 5, signal: '-51 / -95 dBm', enabled: true },
+  { id: 'ws1', radio: 'radio0', ssid: 'Ajay Niwas 2.4', bssid: '28:A9:15:8D:C5:2C', mode: 'Master', encryption: 'WPA3 SAE (CCMP)', network: 'lan', channel: '1', width: 'HE40', txpower: '20 dBm', clients: 2, signal: '-58 / -92 dBm', enabled: true },
+  { id: 'ws2', radio: 'radio1', ssid: 'Ajay Niwas Mesh', bssid: '28:A9:15:8D:C5:2D', mode: 'Master', encryption: 'WPA3 SAE (CCMP)', network: 'lan', channel: '153', width: 'HE160', txpower: '23 dBm', clients: 5, signal: '-51 / -95 dBm', enabled: false },
+  { id: 'ws3', radio: 'radio1', ssid: 'Ajay Niwas VPN', bssid: '28:A9:15:8D:C5:2E', mode: 'Master', encryption: 'WPA3 SAE (CCMP)', network: 'VPN_LAN', channel: '153', width: 'HE160', txpower: '23 dBm', clients: 0, signal: '—', enabled: false },
 ];
 
 export function WirelessPanel({ onToast }: { onToast: (msg: string) => void }) {
   const [ssids, setSsids] = useState<WifiSsidRow[]>(INIT_SSIDS);
-  const [edit, setEdit] = useState<WifiSsidRow | 'new' | null>(null);
+  const [edit, setEdit] = useState<{ mode: 'new'; radio: string } | { mode: 'edit'; row: WifiSsidRow } | null>(null);
+  const [stations, setStations] = useState<AssocStation[]>([]);
 
-  const radios: { id: 'radio0' | 'radio1'; title: string; hw: string; band: string }[] = [
-    { id: 'radio0', title: 'radio0', hw: 'Generic 802.11b/g/n/ax (2.4 GHz)', band: 'Ch 6 · 40 MHz' },
-    { id: 'radio1', title: 'radio1', hw: 'Generic 802.11a/n/ac/ax (5 GHz)', band: 'Ch 36 · 160 MHz' },
-  ];
+  const [radios, setRadios] = useState<{ id: string; title: string; hw: string; band: string }[]>([
+    { id: 'radio0', title: 'radio0', hw: 'Qualcomm Atheros IPQ9574 802.11ax/b/g/n', band: 'Channel: 1 (2.412 GHz) | Bitrate: ? Mbit/s' },
+    { id: 'radio1', title: 'radio1', hw: 'Qualcomm Atheros QCN6024/9024/9074 802.11ac/ax/n', band: 'Channel: 153 (5.765 GHz) | Bitrate: ? Mbit/s' },
+  ]);
+
+  useEffect(() => {
+    let active = true;
+    void detectMode().then((mode) => {
+      if (!active || mode !== 'live') return;
+      setSsids([]);
+      setRadios([]);
+      setStations([]);
+
+      void uciGet('wireless').then((vals) => {
+        if (!active || !vals) return;
+        const loadedRadios: { id: string; title: string; hw: string; band: string }[] = [];
+        const loaded: WifiSsidRow[] = [];
+        for (const [sec, opt] of Object.entries(vals)) {
+          if (opt['.type'] === 'wifi-device') {
+            const band = String(opt.band || (String(opt.hwmode || '').includes('a') ? '5g' : '2g'));
+            const htmode = String(opt.htmode || '');
+            const ch = String(opt.channel || 'auto');
+            loadedRadios.push({
+              id: sec,
+              title: sec,
+              hw: `${band === '5g' ? '5 GHz' : band === '6g' ? '6 GHz' : '2.4 GHz'} Radio${htmode ? ` (${htmode})` : ''}`,
+              band: `Channel: ${ch}`,
+            });
+          } else if (opt['.type'] === 'wifi-iface') {
+            loaded.push({
+              id: sec,
+              uciSection: sec,
+              radio: String(opt.device || 'radio0'),
+              ssid: String(opt.ssid || sec),
+              bssid: opt.macaddr ? String(opt.macaddr) : '—',
+              mode: String(opt.mode || 'ap').toLowerCase() === 'ap' ? 'Master' : String(opt.mode),
+              encryption: String(opt.encryption || 'none'),
+              network: Array.isArray(opt.network) ? opt.network.join(', ') : String(opt.network || 'lan'),
+              channel: 'auto',
+              width: 'auto',
+              txpower: 'auto',
+              clients: 0,
+              signal: '—',
+              enabled: opt.disabled !== '1' && opt.disabled !== 1 && opt.disabled !== true,
+            });
+          }
+        }
+        if (loadedRadios.length > 0) setRadios(loadedRadios);
+        setSsids(loaded);
+      });
+
+      void ubusCall<{ clients?: Array<{ name?: string; mac?: string; connection?: string; port_or_ssid?: string; online?: boolean; signal_dbm?: number; phy_rate_mbps?: number }> }>('unifi-lookout', 'clients', {})
+        .then((res) => {
+          if (!active || !Array.isArray(res?.clients)) return;
+          setStations(
+            res.clients
+              .filter((c) => c.online && (c.connection === '5GHz' || c.connection === '2.4GHz'))
+              .map((c) => ({
+                network: c.port_or_ssid || c.connection || 'Wi-Fi',
+                mac: (c.mac || '—').toUpperCase(),
+                host: c.name || '—',
+                signalNoise: typeof c.signal_dbm === 'number' ? `${c.signal_dbm} dBm` : '—',
+                rxTxRate: typeof c.phy_rate_mbps === 'number' ? `${c.phy_rate_mbps} Mbit/s` : '—',
+              }))
+          );
+        })
+        .catch(() => {});
+    });
+    return () => { active = false; };
+  }, []);
+
+  const toggleEnabled = async (s: WifiSsidRow) => {
+    const nextEnabled = !s.enabled;
+    if (s.uciSection) {
+      const ok = await uciSet('wireless', s.uciSection, { disabled: nextEnabled ? '0' : '1' });
+      if (!ok) {
+        onToast(`Failed to toggle ${s.ssid} on router.`);
+        return;
+      }
+    }
+    setSsids((prev) => prev.map((x) => (x.id === s.id ? { ...x, enabled: nextEnabled } : x)));
+    onToast(`${nextEnabled ? 'Enabled' : 'Disabled'} ${s.ssid} — click Save & Apply to commit.`);
+  };
+
+  const removeSsid = async (s: WifiSsidRow) => {
+    if (s.uciSection) {
+      const ok = await uciDelete('wireless', s.uciSection);
+      if (!ok) {
+        onToast(`Failed to remove ${s.ssid} on router.`);
+        return;
+      }
+    }
+    setSsids((prev) => prev.filter((x) => x.id !== s.id));
+    onToast(`Removed ${s.ssid} — click Save & Apply to commit.`);
+  };
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-        <div>
-          <h2 className="text-[16px] font-semibold">Wireless Overview</h2>
-          <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>Dynamic radio discovery (`ath11k` &amp; `mt76`) — Scan, Restart, Add/Edit/Disable SSIDs</p>
-        </div>
-        <button onClick={() => setEdit('new')} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-semibold text-white bg-[#006fff]">
-          <Plus size={13} /> Add SSID
-        </button>
+      <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+        <h2 className="text-[15px] font-semibold">Wireless Overview</h2>
       </div>
 
       {radios.map((rad) => {
         const list = ssids.filter((s) => s.radio === rad.id);
         return (
-          <div key={rad.id} className="rounded-[8px] border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
-            <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 border-b" style={{ background: 'var(--bg-panel)', borderColor: 'var(--border)' }}>
-              <div className="flex items-center gap-2.5">
-                <Radio size={16} className="text-[#006fff]" />
-                <div>
-                  <div className="text-xs font-bold">{rad.title} <span className="font-normal ml-1" style={{ color: 'var(--text-muted)' }}>{rad.hw}</span></div>
-                  <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{rad.band}</div>
+          <div key={rad.id} className="space-y-0 border rounded-[8px] overflow-hidden" style={{ borderColor: 'var(--border)' }}>
+            {/* Radio header */}
+            <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 border-b" style={{ background: 'var(--bg-panel)', borderColor: 'var(--border-subtle)' }}>
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-[74px] flex items-center gap-1.5 text-[11px] font-mono shrink-0" style={{ color: 'var(--text-muted)' }}>
+                  <Radio size={14} className="text-[#006fff]" />
+                  <span>{rad.title}</span>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[12.5px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{rad.hw}</div>
+                  <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>{rad.band}</div>
                 </div>
               </div>
-              <div className="flex gap-1.5">
-                <button onClick={() => onToast(`Scanning nearby channels on ${rad.title}...`)} className="px-2.5 py-1 rounded-[5px] border text-[11px] font-medium" style={{ background: 'var(--bg-card)', borderColor: 'var(--border)' }}>Scan</button>
-                <button onClick={() => onToast(`Restarted ${rad.title}.`)} className="px-2.5 py-1 rounded-[5px] border text-[11px] font-medium" style={{ background: 'var(--bg-card)', borderColor: 'var(--border)' }}>Restart</button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => onToast(`Restarted ${rad.title}.`)}
+                  className="px-2.5 py-1 rounded-[5px] border text-[11px] font-medium hover:bg-[var(--bg-card-hover)]"
+                  style={{ background: 'var(--bg-card)', borderColor: 'var(--border)' }}
+                >
+                  Restart
+                </button>
+                <button
+                  onClick={() => onToast(`Scanning nearby channels on ${rad.title}...`)}
+                  className="px-2.5 py-1 rounded-[5px] border text-[11px] font-medium hover:bg-[var(--bg-card-hover)]"
+                  style={{ background: 'var(--bg-card)', borderColor: 'var(--border)', color: 'var(--unifi-green)' }}
+                >
+                  Scan
+                </button>
+                <button
+                  onClick={() => setEdit({ mode: 'new', radio: rad.id })}
+                  className="px-2.5 py-1 rounded-[5px] border text-[11px] font-medium hover:bg-[var(--bg-card-hover)]"
+                  style={{ background: 'var(--bg-card)', borderColor: 'var(--border)', color: 'var(--unifi-green)' }}
+                >
+                  Add
+                </button>
               </div>
             </div>
 
+            {/* SSID rows */}
             <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
               {list.map((s) => (
-                <div key={s.id} className="p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-                  <div className="flex items-center gap-3 min-w-[200px]">
-                    <Wifi size={16} style={{ color: s.enabled ? 'var(--unifi-green)' : 'var(--text-muted)' }} />
+                <div key={s.id} className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-3 min-w-[240px]">
+                    <div className="w-[74px] flex items-center gap-1.5 shrink-0 text-[10.5px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                      {s.enabled ? (
+                        <>
+                          <Wifi size={14} style={{ color: 'var(--unifi-green)' }} />
+                          <span>{s.signal.split('/')[0].trim()}</span>
+                        </>
+                      ) : (
+                        <>
+                          <WifiOff size={14} style={{ color: 'var(--unifi-red)', opacity: 0.7 }} />
+                          <span>disabled</span>
+                        </>
+                      )}
+                    </div>
                     <div>
-                      <div className="font-semibold">{s.ssid} <span className="text-[10px] font-normal ml-1" style={{ color: 'var(--text-muted)' }}>({s.mode})</span></div>
-                      <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{s.encryption} · Net: <b>{s.network}</b></div>
+                      <div className="text-[12px]" style={{ color: 'var(--text-primary)' }}>
+                        <b>SSID:</b> {s.ssid} <span className="mx-1" style={{ color: 'var(--border)' }}>|</span> <b>Mode:</b> {s.mode}
+                      </div>
+                      <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                        {s.enabled ? (
+                          <>
+                            <b>BSSID:</b> <span className="font-mono">{s.bssid}</span> <span className="mx-1">|</span> <b>Encryption:</b> {s.encryption}
+                          </>
+                        ) : (
+                          <>
+                            <b>BSSID:</b> <span className="font-mono">{s.bssid}</span> <span className="mx-1">|</span> <b>Encryption:</b> {s.encryption}
+                            <div className="italic mt-0.5" style={{ color: 'var(--text-muted)' }}>Wireless is not associated</div>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
-                  <div className="text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                    Ch {s.channel} · {s.width} · {s.txpower} · <b>{s.clients}</b> clients · {s.signal}
-                  </div>
-                  <div className="flex gap-1.5">
-                    <button onClick={() => { setSsids(ssids.map((x) => (x.id === s.id ? { ...x, enabled: !x.enabled } : x))); onToast(`${s.enabled ? 'Disabled' : 'Enabled'} ${s.ssid}`); }} className="px-2.5 py-1 rounded-[5px] border text-[11px] font-medium" style={{ background: 'var(--bg-input)', borderColor: 'var(--border)' }}>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => void toggleEnabled(s)}
+                      className="px-2.5 py-1 rounded-[5px] border text-[11px] font-medium hover:bg-[var(--bg-card-hover)]"
+                      style={{ background: 'var(--bg-card)', borderColor: 'var(--border)' }}
+                    >
                       {s.enabled ? 'Disable' : 'Enable'}
                     </button>
-                    <button onClick={() => setEdit(s)} className="px-2.5 py-1 rounded-[5px] text-[11px] font-semibold text-white bg-[#006fff]">Edit</button>
-                    <button onClick={() => { setSsids(ssids.filter((x) => x.id !== s.id)); onToast(`Removed ${s.ssid}`); }} className="px-2.5 py-1 rounded-[5px] text-[11px] font-semibold" style={{ background: 'var(--unifi-red-soft)', color: 'var(--unifi-red)' }}>Remove</button>
+                    <button
+                      onClick={() => setEdit({ mode: 'edit', row: s })}
+                      className="px-2.5 py-1 rounded-[5px] border text-[11px] font-medium hover:bg-[var(--bg-card-hover)]"
+                      style={{ background: 'var(--bg-card)', borderColor: 'var(--border)', color: 'var(--unifi-green)' }}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      onClick={() => void removeSsid(s)}
+                      className="px-2.5 py-1 rounded-[5px] border text-[11px] font-medium hover:bg-[var(--unifi-red-soft)]"
+                      style={{ background: 'var(--bg-card)', borderColor: 'var(--border)', color: 'var(--unifi-red)' }}
+                    >
+                      Remove
+                    </button>
                   </div>
                 </div>
               ))}
@@ -332,28 +578,100 @@ export function WirelessPanel({ onToast }: { onToast: (msg: string) => void }) {
         );
       })}
 
-      <SaveBar cfg="wireless" onReset={() => { setSsids(INIT_SSIDS); onToast('Wireless config reset.'); }} onToast={onToast} />
+      {/* Associated Stations Table */}
+      <div className="space-y-2 pt-2">
+        <h3 className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>Associated Stations</h3>
+        <div className="overflow-x-auto border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+          <table className="w-full text-left text-xs min-w-[640px]">
+            <thead>
+              <tr className="border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                <th className="py-2 pr-3 font-semibold">Network</th>
+                <th className="py-2 px-3 font-semibold">MAC address</th>
+                <th className="py-2 px-3 font-semibold">Host</th>
+                <th className="py-2 px-3 font-semibold">Signal / Noise</th>
+                <th className="py-2 pl-3 font-semibold">RX Rate / TX Rate</th>
+              </tr>
+            </thead>
+            <tbody>
+              {stations.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-6 text-center text-xs italic" style={{ color: 'var(--text-muted)' }}>
+                    No information available
+                  </td>
+                </tr>
+              ) : (
+                stations.map((st) => (
+                  <tr key={st.mac} className="border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                    <td className="py-2 pr-3 font-medium">{st.network}</td>
+                    <td className="py-2 px-3 font-mono">{st.mac}</td>
+                    <td className="py-2 px-3">{st.host}</td>
+                    <td className="py-2 px-3 tabular-nums">{st.signalNoise}</td>
+                    <td className="py-2 pl-3 tabular-nums">{st.rxTxRate}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <SaveBar
+        cfg="wireless"
+        onReset={async () => {
+          await uciRevert('wireless');
+          setSsids(INIT_SSIDS);
+          onToast('Reverted wireless changes.');
+        }}
+        onToast={onToast}
+      />
 
       {edit && (
         <CrudModal
-          title={edit === 'new' ? 'Add Wireless Network' : `Edit ${edit.ssid}`}
+          title={edit.mode === 'new' ? `Add Wireless Network (${edit.radio})` : `Edit ${edit.row.ssid}`}
           fields={[
             { key: 'radio', label: 'Radio', type: 'select', options: ['radio0', 'radio1'] },
             { key: 'ssid', label: 'ESSID' },
             { key: 'mode', label: 'Mode', type: 'select', options: ['Master', 'Client', 'Mesh Point'] },
-            { key: 'encryption', label: 'Encryption', type: 'select', options: ['WPA2/WPA3 Mixed (SAE)', 'WPA3-SAE', 'WPA2 PSK (CCMP)', 'Open'] },
+            { key: 'encryption', label: 'Encryption', type: 'select', options: ['WPA3 SAE (CCMP)', 'WPA2/WPA3 Mixed (SAE)', 'WPA2 PSK (CCMP)', 'Open'] },
             { key: 'network', label: 'Network' },
             { key: 'channel', label: 'Channel' },
             { key: 'width', label: 'Width', type: 'select', options: ['HE20', 'HE40', 'HE80', 'HE160'] },
             { key: 'txpower', label: 'TX Power' },
             { key: 'enabled', label: 'Enabled', type: 'checkbox' },
           ]}
-          initial={edit === 'new' ? { radio: 'radio1', ssid: 'Guest-5G', mode: 'Master', encryption: 'WPA2/WPA3 Mixed (SAE)', network: 'iot', channel: '36', width: 'HE80', txpower: '20 dBm', clients: 0, signal: '—', enabled: true } : { ...edit }}
-          onSave={(vals) => {
-            if (edit === 'new') setSsids([...ssids, { id: `ws-${Date.now()}`, ...(vals as Omit<WifiSsidRow, 'id'>) }]);
-            else setSsids(ssids.map((x) => (x.id === edit.id ? { ...x, ...(vals as Partial<WifiSsidRow>) } : x)));
+          initial={
+            edit.mode === 'new'
+              ? { radio: edit.radio, ssid: 'Guest-WiFi', bssid: '—', mode: 'Master', encryption: 'WPA3 SAE (CCMP)', network: 'lan', channel: edit.radio === 'radio0' ? '6' : '36', width: 'HE80', txpower: '20 dBm', clients: 0, signal: '—', enabled: true }
+              : { ...edit.row }
+          }
+          onSave={async (vals) => {
+            const uciPayload = {
+              device: String(vals.radio || 'radio0'),
+              mode: String(vals.mode || 'Master').toLowerCase() === 'master' ? 'ap' : String(vals.mode).toLowerCase(),
+              ssid: String(vals.ssid || ''),
+              encryption: String(vals.encryption || 'sae-mixed'),
+              network: String(vals.network || 'lan'),
+              disabled: vals.enabled ? '0' : '1',
+            };
+            if (edit.mode === 'new') {
+              const sec = await uciAdd('wireless', 'wifi-iface', undefined, uciPayload);
+              if (!sec) {
+                onToast('Failed to add SSID on router.');
+                return;
+              }
+              setSsids((prev) => [...prev, { id: sec, uciSection: sec, ...(vals as Omit<WifiSsidRow, 'id'>) }]);
+            } else {
+              if (edit.row.uciSection) {
+                const ok = await uciSet('wireless', edit.row.uciSection, uciPayload);
+                if (!ok) {
+                  onToast('Failed to update SSID on router.');
+                  return;
+                }
+              }
+              setSsids((prev) => prev.map((x) => (x.id === edit.row.id ? { ...x, ...(vals as Partial<WifiSsidRow>) } : x)));
+            }
             setEdit(null);
-            onToast('Wireless network saved.');
+            onToast('Staged wireless changes — click Save & Apply to commit.');
           }}
           onClose={() => setEdit(null)}
         />

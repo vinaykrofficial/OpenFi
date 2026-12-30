@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Save } from 'lucide-react';
 
 export interface FieldDef {
@@ -24,8 +25,8 @@ export function CrudModal({
 }) {
   const [form, setForm] = useState<Record<string, unknown>>(initial);
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-[2px] p-4" onClick={onClose}>
+  return createPortal(
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-[2px] p-4 sm:p-6" onClick={onClose}>
       <div
         className="w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden"
         style={{ background: 'var(--bg-card)', borderColor: 'var(--border)' }}
@@ -105,6 +106,7 @@ export function CrudModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

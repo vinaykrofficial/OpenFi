@@ -1,11 +1,12 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CheckCircle2,
   Download,
   X,
 } from 'lucide-react';
 import type { AdblockLeanState } from '../api/types';
-import { controlAdblockLean } from '../api/client';
+import { controlAdblockLean, detectMode } from '../api/client';
 import { ablCall } from '../api/adblockLean';
 import { AdblockStatsPanel } from './AdblockStatsPanel';
 
@@ -193,6 +194,63 @@ export function AdblockLeanNative({ initial }: { initial: AdblockLeanState }) {
   // Log state
   const [logFilter, setLogFilter] = useState<'all' | 'block' | 'info' | 'warn'>('all');
   const [logSearch, setLogSearch] = useState('');
+
+  // Hydrate real adblock-lean-plus status & lists on live OpenWrt routers
+  useEffect(() => {
+    let active = true;
+    void detectMode().then((mode) => {
+      if (!active || mode !== 'live') return;
+      void ablCall<{
+        running?: boolean;
+        paused?: boolean;
+        enabled_at_boot?: boolean;
+        blocked_domains?: number;
+        version?: string;
+        last_update?: string;
+        queries_24h?: number;
+        blocked_24h?: number;
+      }>('status').then((st) => {
+        if (!active || !st) return;
+        setState((prev) => ({
+          ...prev,
+          running: typeof st.running === 'boolean' ? st.running : prev.running,
+          paused: typeof st.paused === 'boolean' ? st.paused : prev.paused,
+          enabledAtBoot: typeof st.enabled_at_boot === 'boolean' ? st.enabled_at_boot : prev.enabledAtBoot,
+          blockedDomains: typeof st.blocked_domains === 'number' ? st.blocked_domains : prev.blockedDomains,
+          version: st.version || prev.version,
+          lastUpdate: st.last_update || prev.lastUpdate,
+          queriesToday: typeof st.queries_24h === 'number' ? st.queries_24h : prev.queriesToday,
+          blockedToday: typeof st.blocked_24h === 'number' ? st.blocked_24h : prev.blockedToday,
+        }));
+      });
+      void ablCall<{
+        lists?: Array<{ name?: string; url?: string; format?: ListFormat; enabled?: boolean; entries?: number; unique?: number; size?: string; updated?: string }>;
+        allowlist?: string;
+        blocklist?: string;
+      }>('get_lists').then((res) => {
+        if (!active || !res) return;
+        if (Array.isArray(res.lists)) {
+          setSubs(
+            res.lists.map((l, i) => ({
+              id: `live-${i}-${l.name || l.url}`,
+              name: l.name || l.url || `List ${i + 1}`,
+              url: l.url || '',
+              format: l.format || guessFormat(l.url || ''),
+              enabled: l.enabled !== false,
+              entries: l.entries || 0,
+              unique: l.unique || 0,
+              downloadSize: l.size || '—',
+              lastUpdate: l.updated || '—',
+              status: 'ok',
+            }))
+          );
+        }
+        if (typeof res.allowlist === 'string') setAllowText(res.allowlist);
+        if (typeof res.blocklist === 'string') setBlockText(res.blocklist);
+      });
+    });
+    return () => { active = false; };
+  }, []);
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -1047,9 +1105,9 @@ export function AdblockLeanNative({ initial }: { initial: AdblockLeanState }) {
       )}
 
       {/* ==================== MODAL: AdGuard list catalog ==================== */}
-      {catalogOpen && (
+      {catalogOpen && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6"
           style={{ background: 'rgba(15, 23, 42, 0.45)', backdropFilter: 'blur(2px)' }}
           onClick={() => setCatalogOpen(false)}
         >
@@ -1127,7 +1185,8 @@ export function AdblockLeanNative({ initial }: { initial: AdblockLeanState }) {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
