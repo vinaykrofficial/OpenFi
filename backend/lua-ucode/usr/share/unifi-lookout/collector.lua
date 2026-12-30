@@ -409,12 +409,17 @@ local function build_datamap(flows)
     table.insert(top_dst, { ip = ip, kb = kb })
   end
   table.sort(top_dst, function(a, b) return a.kb > b.kb end)
+  local top20 = {}
+  local limit = math.min(20, #top_dst)
+  for i = 1, limit do
+    top20[i] = top_dst[i]
+  end
   return {
     ts = os.time(),
     geo_db_present = io.open(DATA_DIR .. "/geo.bin", "r") ~= nil,
     total_kb = total_kb,
     unique_destinations = #top_dst,
-    top_destinations = { table.unpack(top_dst, 1, math.min(20, #top_dst)) },
+    top_destinations = top20,
   }
 end
 

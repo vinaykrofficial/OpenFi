@@ -64,7 +64,6 @@ const MENU: { id: SettingsSection; label: string; group: string; icon: LucideIco
   { id: 'leds', label: 'LED Config', group: 'System', icon: Lightbulb },
   { id: 'backup', label: 'Backup / Flash', group: 'System', icon: RotateCcw },
   { id: 'interfaces', label: 'Interfaces', group: 'Network', icon: Network },
-  { id: 'devices', label: 'Devices / VLANs', group: 'Network', icon: Layers },
   { id: 'wireless', label: 'Wireless & SSIDs', group: 'Network', icon: Wifi },
   { id: 'dhcp', label: 'DHCP', group: 'Network', icon: HardDrive },
   { id: 'dns', label: 'DNS', group: 'Network', icon: Server },

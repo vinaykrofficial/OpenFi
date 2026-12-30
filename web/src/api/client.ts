@@ -84,6 +84,7 @@ export async function loadDashboard(profileId: JiduProfileId): Promise<{ mode: D
   base.radios = [];
   base.connections = [];
   base.logs = [];
+  base.roomSurveys = [];
   base.status.ports = [];
   base.traffic = { '5m': [], '1h': [], '24h': [], '7d': [], '30d': [] };
   base.status.isp.name = 'WAN';
