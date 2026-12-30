@@ -127,7 +127,7 @@ export async function loadDashboard(profileId: JiduProfileId): Promise<{ mode: D
     safeCall<{ connections?: LiveConnection[] }>('connections'),
     safeCall<{ logs?: LogEvent[] }>('logs'),
     safeCall<{ installed?: boolean; running?: boolean; version?: string; url?: string; queries_24h?: number; blocked_24h?: number; blocked_pct?: number; avg_processing_ms?: number; protection?: boolean }>('adguard'),
-    safeCall<{ installed?: boolean; running?: boolean; paused?: boolean; enabled_at_boot?: boolean; blocked_domains?: number }>('adblock_lean'),
+    safeCall<{ installed?: boolean; running?: boolean; paused?: boolean; enabled_at_boot?: boolean; blocked_domains?: number; version?: string; last_update?: string }>('adblock_lean'),
   ]);
 
   if (st?.platform) {
@@ -263,6 +263,8 @@ export async function loadDashboard(profileId: JiduProfileId): Promise<{ mode: D
     base.adblockLean.paused = Boolean(abl.paused);
     base.adblockLean.enabledAtBoot = Boolean(abl.enabled_at_boot);
     if (typeof abl.blocked_domains === 'number') base.adblockLean.blockedDomains = abl.blocked_domains;
+    if (abl.version) base.adblockLean.version = abl.version;
+    if (abl.last_update) base.adblockLean.lastUpdate = abl.last_update;
   }
 
   return { mode: 'live', data: base };

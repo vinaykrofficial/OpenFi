@@ -99,8 +99,25 @@ function M.adblock_lean_status()
     paused = file_exists("/var/run/adblock-lean/paused")
     enabled_at_boot = read_cmd("ls /etc/rc.d/*adblock-lean*"):match("adblock") ~= nil
 
-    local count_out = read_cmd("wc -l < /tmp/dnsmasq.d/adblock-lean* 2>/dev/null || wc -l < /tmp/adblock-lean* 2>/dev/null")
-    blocked_domains = tonumber(count_out:match("(%d+)")) or 0
+    local entries_str = st:match("Entries count:%s*([%d,]+)")
+    if entries_str then
+      blocked_domains = tonumber((entries_str:gsub(",", ""))) or 0
+    else
+      local count_out = read_cmd("wc -l < /tmp/dnsmasq.d/adblock-lean* 2>/dev/null || wc -l < /tmp/adblock-lean* 2>/dev/null")
+      blocked_domains = tonumber(count_out:match("(%d+)")) or 0
+    end
+    local ver = st:match("version%s+'([^']+)'")
+    local ts_str = st:match("Timestamp:%s*([^\r\n]+)")
+    return {
+      installed = installed,
+      running = running,
+      paused = paused,
+      enabled_at_boot = enabled_at_boot,
+      blocked_domains = blocked_domains,
+      version = ver,
+      last_update = ts_str,
+      config_present = file_exists("/etc/adblock-lean/config"),
+    }
   end
 
   return {
