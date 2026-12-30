@@ -25,7 +25,7 @@ local function load_json(path)
 end
 
 local function save_json(path, tbl)
-  nixio.fs.mkdirr(DATA_DIR)
+  os.execute("mkdir -p '" .. DATA_DIR .. "'")
   local tmp = path .. ".tmp"
   local f = io.open(tmp, "w")
   if not f then return false end

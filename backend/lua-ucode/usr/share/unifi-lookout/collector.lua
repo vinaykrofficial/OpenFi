@@ -35,7 +35,7 @@ end
 
 local function write_atomic(path, content)
   local dir = path:match("^(.*)/[^/]+$")
-  if dir then nixio.fs.mkdirr(dir) end
+  if dir then os.execute("mkdir -p '" .. dir .. "'") end
   local tmp = path .. ".tmp"
   local f = io.open(tmp, "w")
   if not f then return false end
