@@ -11,7 +11,7 @@ import { AdGuardView, AdblockLeanView } from './views/ProtectionViews';
 import { InsightsView, LogsView } from './views/InsightsViews';
 import { SettingsView } from './views/SettingsView';
 import { LoginView } from './views/LoginView';
-import { setUbusSession } from './api/ubus';
+import { hasRealUbusSession, setUbusSession } from './api/ubus';
 
 export default function App() {
   const [active, setActive] = useState<NavId>('dashboard');
@@ -37,17 +37,21 @@ export default function App() {
         if (!alive) return;
         setMode(res.mode);
         setData(res.data);
+        // On a real OpenWrt router, require real ubus session login so live data loads!
+        if (res.mode === 'live' && !hasRealUbusSession()) {
+          setAuthed(false);
+        }
       });
     };
     refresh();
     const id = setInterval(() => {
-      if (mode === 'live') refresh();
+      if (mode === 'live' && hasRealUbusSession()) refresh();
     }, 5000);
     return () => {
       alive = false;
       clearInterval(id);
     };
-  }, [profileId, mode]);
+  }, [profileId, mode, authed]);
 
   const handleToggleBlock = (clientId: string) => {
     setData((prev) => {

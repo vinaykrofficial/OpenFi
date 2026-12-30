@@ -1,0 +1,44 @@
+{
+	"unifi-lookout": {
+		"description": "OpenFi dashboard & collector rpcd access",
+		"read": {
+			"ubus": {
+				"unifi-lookout": [
+					"status",
+					"traffic",
+					"clients",
+					"radios",
+					"topology",
+					"connections",
+					"datamap",
+					"insights",
+					"adguard",
+					"adblock_lean",
+					"logs"
+				],
+				"luci.adblock-lean": [ "*" ],
+				"system": [ "board", "info" ],
+				"network.interface": [ "dump" ],
+				"network.wireless": [ "status" ],
+				"uci": [ "get" ]
+			}
+		},
+		"write": {
+			"ubus": {
+				"unifi-lookout": [ "client_action", "adguard", "adblock_lean" ],
+				"luci.adblock-lean": [ "*" ],
+				"uci": [ "set", "add", "delete", "commit", "apply" ],
+				"file": [ "read", "write", "exec" ]
+			}
+		}
+	},
+	"unauthenticated": {
+		"description": "Allow OpenFi to detect live OpenWrt /ubus and authenticate",
+		"read": {
+			"ubus": {
+				"session": [ "login" ],
+				"system": [ "board" ]
+			}
+		}
+	}
+}

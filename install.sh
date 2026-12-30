@@ -11,7 +11,7 @@
 set -e
 
 REPO="vinaykrofficial/OpenFi"
-TAG="${OPENFI_TAG:-v0.1.5-alpha}"
+TAG="${OPENFI_TAG:-v0.1.6-alpha}"
 USE_RUST=0
 TRY_MODE=0
 TRY_SECS=300
@@ -95,7 +95,7 @@ if [ -f /tmp/openfi-keep ]; then
 fi
 /etc/init.d/unifi-lookout stop 2>/dev/null || true
 /etc/init.d/unifi-lookout disable 2>/dev/null || true
-rm -rf /www/openfi /usr/share/unifi-lookout /etc/init.d/unifi-lookout /etc/config/unifi-lookout /usr/libexec/rpcd/unifi-lookout /usr/sbin/openfi-collector /tmp/unifi-lookout /tmp/openfi-try-watchdog.sh
+rm -rf /www/openfi /usr/share/unifi-lookout /usr/share/rpcd/acl.d/unifi-lookout.json /etc/init.d/unifi-lookout /etc/config/unifi-lookout /usr/libexec/rpcd/unifi-lookout /usr/sbin/openfi-collector /tmp/unifi-lookout /tmp/openfi-try-watchdog.sh
 /etc/init.d/rpcd reload 2>/dev/null || true
 EOF
   chmod +x /tmp/openfi-try-watchdog.sh
