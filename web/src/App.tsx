@@ -123,6 +123,8 @@ export default function App() {
       redact={redact}
       onToggleRedact={() => setRedact((v) => !v)}
       onLogout={handleLogout}
+      showAdblock={mode === 'mock' || data.adblockLean.installed}
+      showAdguard={mode === 'mock' || data.adguard.installed}
     >
       <div key={active} className="view-enter">
         {active === 'dashboard' && <DashboardView data={data} redact={redact} onNavigate={setActive} />}

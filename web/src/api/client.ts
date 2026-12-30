@@ -225,6 +225,7 @@ export async function loadDashboard(profileId: JiduProfileId): Promise<{ mode: D
   }
 
   if (abl && typeof abl.installed === 'boolean') {
+    base.adblockLean.installed = abl.installed;
     base.adblockLean.running = Boolean(abl.running);
     base.adblockLean.paused = Boolean(abl.paused);
     base.adblockLean.enabledAtBoot = Boolean(abl.enabled_at_boot);

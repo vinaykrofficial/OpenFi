@@ -232,23 +232,54 @@ export function DashboardView({
             <h3 className="text-[14px] font-semibold inline-flex items-center gap-1.5">
               <ShieldCheck size={15} style={{ color: 'var(--unifi-green)' }} /> DNS Protection
             </h3>
-            <button onClick={() => onNavigate('adguard')} className="text-xs font-medium inline-flex items-center gap-0.5 text-[var(--unifi-blue)] hover:underline">
-              Manage <ChevronRight size={13} />
-            </button>
+            {(adguard.installed || adblockLean.installed) && (
+              <button
+                onClick={() => onNavigate(adblockLean.installed ? 'adblock' : 'adguard')}
+                className="text-xs font-medium inline-flex items-center gap-0.5 text-[var(--unifi-blue)] hover:underline"
+              >
+                Manage <ChevronRight size={13} />
+              </button>
+            )}
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-xl border p-3" style={{ background: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}>
-              <div className="unifi-label">Blocked 24h</div>
-              <div className="text-lg font-semibold tabular-nums mt-1" style={{ color: 'var(--unifi-green)' }}>{adguard.blocked24h.toLocaleString()}</div>
-              <div className="text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>{adguard.blockedPct}% of {adguard.queries24h.toLocaleString()}</div>
+          {!adguard.installed && !adblockLean.installed ? (
+            <div className="rounded-xl border border-dashed p-4 text-center text-xs" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+              No adblocker detected (`adblock-lean` / `AdGuard Home`).
             </div>
-            <div className="rounded-xl border p-3" style={{ background: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}>
-              <div className="unifi-label">adblock-lean</div>
-              <div className="text-lg font-semibold tabular-nums mt-1">{(adblockLean.blockedDomains / 1000).toFixed(0)}k</div>
-              <div className="text-[11px]" style={{ color: 'var(--unifi-green)' }}>{adblockLean.running ? 'Active' : 'Paused'} · {adblockLean.listCount} lists</div>
+          ) : (
+            <div className={`grid gap-2.5 ${adguard.installed && adblockLean.installed ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              {adguard.installed && (
+                <button
+                  onClick={() => onNavigate('adguard')}
+                  className="rounded-xl border p-3 text-left transition-colors hover:border-[var(--unifi-blue)]/50"
+                  style={{ background: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
+                >
+                  <div className="unifi-label">AdGuard Home</div>
+                  <div className="text-lg font-semibold tabular-nums mt-1" style={{ color: 'var(--unifi-green)' }}>
+                    {adguard.blocked24h.toLocaleString()}
+                  </div>
+                  <div className="text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                    {adguard.running ? `${adguard.blockedPct}% blocked` : 'Stopped'}
+                  </div>
+                </button>
+              )}
+              {adblockLean.installed && (
+                <button
+                  onClick={() => onNavigate('adblock')}
+                  className="rounded-xl border p-3 text-left transition-colors hover:border-[var(--unifi-blue)]/50"
+                  style={{ background: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
+                >
+                  <div className="unifi-label">adblock-lean-plus</div>
+                  <div className="text-lg font-semibold tabular-nums mt-1">
+                    {adblockLean.blockedDomains >= 1000 ? `${(adblockLean.blockedDomains / 1000).toFixed(0)}k` : adblockLean.blockedDomains}
+                  </div>
+                  <div className="text-[11px]" style={{ color: adblockLean.running ? 'var(--unifi-green)' : 'var(--text-muted)' }}>
+                    {adblockLean.running ? (adblockLean.paused ? 'Paused' : 'Active') : 'Stopped'} · {adblockLean.listCount} lists
+                  </div>
+                </button>
+              )}
             </div>
-          </div>
+          )}
 
           <div className="space-y-1.5">
             {radios.map((r) => (

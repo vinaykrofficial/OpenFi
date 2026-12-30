@@ -181,6 +181,7 @@ export interface AdGuardState {
 }
 
 export interface AdblockLeanState {
+  installed: boolean;
   running: boolean;
   paused: boolean;
   enabledAtBoot: boolean;

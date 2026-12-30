@@ -617,6 +617,7 @@ export function buildMockBundle(profileId: JiduProfileId = '6j11-qca'): Dashboar
       ],
     },
     adblockLean: {
+      installed: true,
       running: true,
       paused: false,
       enabledAtBoot: true,

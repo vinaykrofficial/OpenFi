@@ -63,6 +63,8 @@ export function Layout({
   redact,
   onToggleRedact,
   onLogout,
+  showAdblock = true,
+  showAdguard = true,
   children,
 }: {
   active: NavId;
@@ -76,9 +78,16 @@ export function Layout({
   redact: boolean;
   onToggleRedact: () => void;
   onLogout: () => void;
+  showAdblock?: boolean;
+  showAdguard?: boolean;
   children: React.ReactNode;
 }) {
   const nextTheme: Record<ThemeMode, ThemeMode> = { dark: 'amoled', amoled: 'light', light: 'dark' };
+  const visibleNav = NAV_ITEMS.filter((item) => {
+    if (item.id === 'adblock' && !showAdblock) return false;
+    if (item.id === 'adguard' && !showAdguard) return false;
+    return true;
+  });
   const currentNav = NAV_ITEMS.find((n) => n.id === active);
 
   return (
@@ -98,10 +107,10 @@ export function Layout({
         </button>
 
         <nav className="flex-1 flex flex-col gap-0.5 w-full px-1.5 overflow-y-auto">
-          {NAV_ITEMS.map((item, idx) => {
+          {visibleNav.map((item, idx) => {
             const Icon = item.icon;
             const isActive = active === item.id;
-            const prevGroup = idx > 0 ? NAV_ITEMS[idx - 1].group : item.group;
+            const prevGroup = idx > 0 ? visibleNav[idx - 1].group : item.group;
             const showDivider = idx > 0 && item.group !== prevGroup;
 
             return (
