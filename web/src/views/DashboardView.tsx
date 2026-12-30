@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -11,8 +11,8 @@ import {
   Thermometer,
   Globe,
 } from 'lucide-react';
-import type { DashboardBundle, TimeRange } from '../api/types';
-import { TrafficAreaChart } from '../components/Charts';
+import type { DashboardBundle } from '../api/types';
+import { EasyWrtTrafficChart } from '../components/EasyWrtTrafficChart';
 import { PortStrip } from '../components/PortStrip';
 import { GlobeMap } from '../components/GlobeMap';
 import { ClientBrandBadge, formatUptime, maskIp } from '../components/Icons';
@@ -27,11 +27,7 @@ export function DashboardView({
   redact: boolean;
   onNavigate: (id: NavId) => void;
 }) {
-  const [range, setRange] = useState<TimeRange>('5m');
   const { status, clients, radios, adguard, adblockLean, datamap } = data;
-  const pts = data.traffic[range];
-  const avgDown = pts.reduce((a, b) => a + b.downMbps, 0) / pts.length;
-  const peakDown = Math.max(...pts.map((p) => p.downMbps));
   const onlineClients = clients.filter((c) => c.online);
 
   return (
@@ -100,41 +96,15 @@ export function DashboardView({
           </div>
         </div>
 
-        <div className="xl:col-span-8 unifi-card p-5 flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-[14px] font-semibold tracking-[-0.01em]">Internet & Wi-Fi Activity</h3>
-              <div className="flex flex-wrap items-center gap-4 mt-1 text-xs tabular-nums">
-                <span className="inline-flex items-center gap-1 font-semibold text-[#006fff]">
-                  <ArrowDown size={13} /> {status.isp.downMbps.toFixed(1)} Mbps
-                </span>
-                <span className="inline-flex items-center gap-1 font-semibold" style={{ color: 'var(--unifi-green)' }}>
-                  <ArrowUp size={13} /> {status.isp.upMbps.toFixed(1)} Mbps
-                </span>
-                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  Avg {avgDown.toFixed(1)} · Peak {peakDown.toFixed(1)} Mbps
-                </span>
-              </div>
-            </div>
-
-            <div className="inline-flex p-0.5 rounded-lg border" style={{ background: 'var(--bg-input)', borderColor: 'var(--border)' }}>
-              {(['5m', '1h', '24h', '7d', '30d'] as TimeRange[]).map((r) => (
-                <button
-                  key={r}
-                  onClick={() => setRange(r)}
-                  className="px-2.5 py-1 text-[11px] font-semibold rounded-md transition-all"
-                  style={{
-                    background: range === r ? 'var(--unifi-blue)' : 'transparent',
-                    color: range === r ? '#fff' : 'var(--text-secondary)',
-                  }}
-                >
-                  {r}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <TrafficAreaChart points={pts} height={190} showWifi />
+        <div className="xl:col-span-8 unifi-card p-4 flex flex-col gap-3">
+          <EasyWrtTrafficChart
+            traffic={data.traffic}
+            wanIf={status.platform.wanIf}
+            radios={radios}
+            liveDownMbps={status.isp.downMbps}
+            liveUpMbps={status.isp.upMbps}
+            height={235}
+          />
         </div>
       </div>
 

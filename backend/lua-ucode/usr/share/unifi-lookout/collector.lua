@@ -17,6 +17,7 @@ local RUNTIME_DIR  = "/tmp/unifi-lookout"
 local DATA_DIR     = "/etc/unifi-lookout/data"
 local PREV_NET_FILE = RUNTIME_DIR .. "/prev_net.json"
 local HISTORY_FILE  = DATA_DIR .. "/history.json"
+local TRAFFIC_FILE  = DATA_DIR .. "/traffic_history.json"
 local FLUSH_EVERY   = 60 -- ticks (5s * 60 = 5 minutes)
 
 local function read_file(path)
@@ -165,17 +166,56 @@ local function append_ring(list, item, max_len)
   return list
 end
 
-local function update_traffic_history(sample)
-  local traffic = read_json(RUNTIME_DIR .. "/traffic.json") or {
-    ["5m"] = {}, ["1h"] = {}, ["24h"] = {}, ["7d"] = {}, ["30d"] = {},
+local function load_traffic_history()
+  local traffic = read_json(RUNTIME_DIR .. "/traffic.json")
+  if not traffic then
+    -- Restore across reboots from flash-persisted history
+    traffic = read_json(TRAFFIC_FILE)
+  end
+  if not traffic or type(traffic) ~= "table" then
+    traffic = {}
+  end
+  for _, k in ipairs({ "5m", "1h", "24h", "7d", "30d" }) do
+    if type(traffic[k]) ~= "table" then traffic[k] = {} end
+  end
+  return traffic
+end
+
+local function make_point(sample, label)
+  return {
+    ts = sample.ts,
+    label = label,
+    downMbps = sample.downMbps,
+    upMbps = sample.upMbps,
+    wifiMbps = sample.wifiMbps,
+    conns = sample.conns,
   }
-  traffic["5m"] = append_ring(traffic["5m"] or {}, sample, 60)
-  if sample.ts % 120 < 6 then
-    traffic["1h"] = append_ring(traffic["1h"] or {}, sample, 30)
+end
+
+local function last_ts(list)
+  if #list == 0 then return 0 end
+  return tonumber(list[#list].ts) or 0
+end
+
+local function update_traffic_history(sample)
+  local traffic = load_traffic_history()
+  local now = sample.ts
+
+  traffic["5m"] = append_ring(traffic["5m"], make_point(sample, os.date("%I:%M %p", now)), 60)
+
+  if now - last_ts(traffic["1h"]) >= 120 then
+    traffic["1h"] = append_ring(traffic["1h"], make_point(sample, os.date("%I:%M %p", now)), 30)
   end
-  if sample.ts % 3600 < 6 then
-    traffic["24h"] = append_ring(traffic["24h"] or {}, sample, 24)
+  if now - last_ts(traffic["24h"]) >= 1800 then
+    traffic["24h"] = append_ring(traffic["24h"], make_point(sample, os.date("%H:%M", now)), 48)
   end
+  if now - last_ts(traffic["7d"]) >= 7200 then
+    traffic["7d"] = append_ring(traffic["7d"], make_point(sample, os.date("%a %H:%M", now)), 84)
+  end
+  if now - last_ts(traffic["30d"]) >= 21600 then
+    traffic["30d"] = append_ring(traffic["30d"], make_point(sample, os.date("%d %b", now)), 120)
+  end
+
   write_atomic(RUNTIME_DIR .. "/traffic.json", jsonc.stringify(traffic))
   return traffic
 end
@@ -452,6 +492,7 @@ local function collect_once()
   tick = tick + 1
   if tick % FLUSH_EVERY == 0 then
     write_atomic(HISTORY_FILE, jsonc.stringify({ ts = os.time(), daily = insights.daily, outages = insights.outages }))
+    write_atomic(TRAFFIC_FILE, jsonc.stringify(traffic))
   end
 end
 

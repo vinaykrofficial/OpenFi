@@ -22,6 +22,14 @@ start_service() {
 	procd_close_instance
 }
 
+stop_service() {
+	# Persist latest traffic history to flash across reboots
+	if [ -f /tmp/unifi-lookout/traffic.json ]; then
+		mkdir -p /etc/unifi-lookout/data
+		cp -f /tmp/unifi-lookout/traffic.json /etc/unifi-lookout/data/traffic_history.json 2>/dev/null || true
+	fi
+}
+
 reload_service() {
 	stop
 	start
