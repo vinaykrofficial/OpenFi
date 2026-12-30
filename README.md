@@ -1,4 +1,4 @@
-# OpenFi (UniFi-LookOUT OpenWrt Alpha)
+# OpenFi
 
 By **[@vinaykrofficial](https://github.com/vinaykrofficial)** · Repo: **[github.com/vinaykrofficial/OpenFi](https://github.com/vinaykrofficial/OpenFi)**
 
